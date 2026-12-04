@@ -1,6 +1,7 @@
 import {
   accessSync,
   constants,
+  copyFileSync,
   existsSync,
   renameSync,
   rmSync,
@@ -51,11 +52,63 @@ export function findFfmpeg(options?: FfmpegOptions): string | null {
     : Bun.which("ffmpeg");
 }
 
+export function findFfprobe(options?: FfmpegOptions): string | null {
+  return options?.path !== undefined
+    ? Bun.which("ffprobe", { PATH: options.path })
+    : Bun.which("ffprobe");
+}
+
+/**
+ * Probe the input with ffprobe and report whether its first video stream is
+ * already HEVC. Returns `false` when ffprobe is unavailable, the input cannot
+ * be probed, or there is no video stream — in those cases the caller falls
+ * through to normal encoding.
+ */
+export async function isHevc(
+  input: string,
+  options?: FfmpegOptions,
+): Promise<boolean> {
+  const ffprobe = findFfprobe(options);
+  if (!ffprobe) return false;
+
+  const proc = Bun.spawnSync({
+    cmd: [
+      ffprobe,
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=codec_name",
+      "-of",
+      "json",
+      input,
+    ],
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (proc.exitCode !== 0) return false;
+
+  try {
+    const streams = JSON.parse(proc.stdout.toString()).streams ?? [];
+    return (
+      Array.isArray(streams) &&
+      streams.some(
+        (stream: { codec_name?: string }) => stream.codec_name === "hevc",
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 export interface ReencodeInput {
   input: string;
   output: string;
   vbitrate: number;
   fps?: number;
+  /** Target output height in pixels; the width is derived assuming 16:9. */
+  height?: number;
   acodec?: "aac" | "copy";
   abitrate?: number;
   device?: string;
@@ -68,6 +121,8 @@ export interface ReencodeParams {
   /** Video bitrate in kbps. */
   vbitrate: number;
   fps: number;
+  /** Target output height in pixels; the width is derived assuming 16:9. */
+  height?: number;
   acodec: "aac" | "copy";
   /** Audio bitrate in kbps; ignored when `acodec` is `copy`. */
   abitrate: number;
@@ -103,6 +158,17 @@ export function resolveReencodeParams(
     throw new Error("fps must be a positive number");
   }
 
+  if (input.height !== undefined) {
+    // scale_vaapi keeps the aspect ratio and rounds the width to an even
+    // number; the height itself must be even for the 4:2:0 pixel format.
+    if (!Number.isInteger(input.height) || input.height <= 0) {
+      throw new Error("height must be a positive integer (pixels)");
+    }
+    if (input.height % 2 !== 0) {
+      throw new Error("height must be an even integer (pixels)");
+    }
+  }
+
   const abitrate = input.abitrate ?? 96;
   if (!Number.isInteger(abitrate) || abitrate <= 0) {
     throw new Error("abitrate must be a positive integer (kbps)");
@@ -113,11 +179,22 @@ export function resolveReencodeParams(
     output: resolve(cwd, input.output),
     vbitrate: input.vbitrate,
     fps,
+    height: input.height,
     acodec,
     abitrate,
     device: input.device ?? DEFAULT_VAAPI_DEVICE,
     overwrite: input.overwrite ?? false,
   };
+}
+
+/**
+ * Width for a 16:9 frame at the given height, rounded to the nearest even
+ * pixel count (HEVC 4:2:0 needs even dimensions). The width is explicit rather
+ * than `-2` because ffmpeg's auto-width shorthand errors on mixed-resolution
+ * inputs.
+ */
+export function widthForHeight(height: number): number {
+  return Math.max(2, Math.round((height * 16) / 9 / 2) * 2);
 }
 
 /**
@@ -128,6 +205,20 @@ export function buildFfmpegArgs(
   params: ReencodeParams,
   partPath: string,
 ): string[] {
+  const filters = [`fps=${params.fps}`];
+  if (params.height !== undefined) {
+    // Compute the width explicitly instead of using scale's `-2` shorthand:
+    // `-2` fails on inputs whose streams change resolution and aspect ratio mid-file.
+    // `setsar` ensures the aspect ratio follows the input instead of source to prevent distortion.
+    filters.push(`scale=${widthForHeight(params.height)}:${params.height}`);
+    filters.push(`setsar=1`);
+    filters.push(
+      "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+    );
+  }
+
+  // begin hardware filters
+  filters.push("format=nv12", "hwupload");
   const args = [
     "-hide_banner",
     "-nostdin",
@@ -142,7 +233,7 @@ export function buildFfmpegArgs(
     "-i",
     params.input,
     "-vf",
-    `fps=${params.fps},format=nv12,hwupload`,
+    filters.join(","),
     "-c:v",
     "hevc_vaapi",
     "-profile:v",
@@ -327,6 +418,53 @@ function createProgressLogger(intervalMs: number) {
 }
 
 /**
+ * Copy an already-HEVC input straight to the output without encoding, applying
+ * the same output validation as a real encode (output differs from input, output
+ * directory exists and is writable, overwrite rules). Returns 0 on success.
+ */
+function copyToOutput(params: ReencodeParams): number {
+  if (params.output === params.input) {
+    throw new Error("output must differ from input");
+  }
+
+  if (extname(params.output).length === 0) {
+    throw new Error(
+      `output must have a file extension so ffmpeg can infer the container: ${params.output}`,
+    );
+  }
+
+  assertReadableFile(params.input, "input");
+
+  const outputDir = dirname(params.output);
+  let dirStats;
+  try {
+    dirStats = statSync(outputDir);
+  } catch {
+    throw new Error(`output directory does not exist: ${outputDir}`);
+  }
+  if (!dirStats.isDirectory()) {
+    throw new Error(`output directory is not a directory: ${outputDir}`);
+  }
+  try {
+    accessSync(outputDir, constants.W_OK);
+  } catch {
+    throw new Error(`output directory is not writable: ${outputDir}`);
+  }
+
+  if (!params.overwrite && existsSync(params.output)) {
+    throw new Error(
+      `output already exists: ${params.output} (pass overwrite:=true to replace it)`,
+    );
+  }
+
+  copyFileSync(params.input, params.output);
+  console.log(
+    `reencode: input is already HEVC; copied ${params.input} to ${params.output}`,
+  );
+  return 0;
+}
+
+/**
  * Run one VAAPI HEVC encode. Returns the task exit code; 124 means the
  * runner's signal aborted the process.
  *
@@ -340,6 +478,13 @@ export async function encode(
   const ffmpeg = findFfmpeg(options);
   if (!ffmpeg) {
     throw new FfmpegUnavailableError();
+  }
+
+  // The input is already HEVC: there is nothing to transcode. Copy it to the
+  // output and return success without invoking the encoder. A requested
+  // resize still needs an encode, so the copy shortcut does not apply then.
+  if (params.height === undefined && (await isHevc(params.input, options))) {
+    return copyToOutput(params);
   }
 
   const partPath = prepareReencode(params);
@@ -394,11 +539,7 @@ export async function encode(
       progress.onLine(line);
     });
 
-    const [exitCode] = await Promise.all([
-      proc.exited,
-      stdoutDone,
-      stderrDone,
-    ]);
+    const [exitCode] = await Promise.all([proc.exited, stdoutDone, stderrDone]);
     progress.finish();
 
     if (options?.signal?.aborted) {

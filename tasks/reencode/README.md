@@ -9,7 +9,7 @@ The ffmpeg invocation is:
 ffmpeg \
   -vaapi_device <device> \
   -i <input> \
-  -vf "fps=<fps>,format=nv12,hwupload" \
+  -vf "fps=<fps>[,scale=<width>:<height>,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv],format=nv12,hwupload" \
   -c:v hevc_vaapi -profile:v main -b:v <vbitrate>k \
   -c:a <acodec> -b:a <abitrate>k \
   -max_muxing_queue_size 1024 <output>
@@ -22,10 +22,18 @@ ffmpeg \
 ```sh
 tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850
 tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850 fps:=24
+tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850 height:=720
 tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850 acodec=copy
 tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850 overwrite:=true
-tq add default:reencode '{"input":"in.mp4","output":"out.mp4","vbitrate":850,"acodec":"aac","abitrate":96}'
+tq add default:reencode '{"input":"in.mp4","output":"out.mp4","vbitrate":850,"height":720,"acodec":"aac","abitrate":96}'
 ```
+
+`height:=720` scales to 720p. The width is computed from the height assuming
+16:9 (`round(height * 16 / 9)` rounded to an even number), so 720 gives
+1280x720 and 1080 gives 1920x1080. The width is explicit rather than `-2`
+because ffmpeg's auto-width shorthand errors on mixed-resolution inputs. It
+can upscale a smaller source, so only pass it when the output should be 720p.
+Omit it to keep the source size.
 
 The output name is treated as disposable: a typical workflow encodes to a
 temporary name and renames it after inspecting the result.
@@ -38,6 +46,7 @@ temporary name and renames it after inspecting the result.
 | output    | string  | yes      | —                       | Destination video file; must have an extension          |
 | vbitrate  | integer | yes      | —                       | Video bitrate in kbps                                   |
 | fps       | number  | no       | 24                      | Output frame rate                                       |
+| height    | integer | no       | —                       | Target output height in pixels (e.g. 720 for 720p); width is computed assuming 16:9; must be even |
 | acodec    | string  | no       | `aac`                   | `aac` or `copy` (copy keeps the source audio stream)    |
 | abitrate  | integer | no       | 96                      | Audio bitrate in kbps; ignored when `acodec` is `copy`  |
 | device    | string  | no       | `/dev/dri/renderD128`   | VAAPI render device                                     |
@@ -48,6 +57,12 @@ for the CLI, are stored as absolute paths by `tq add`.
 
 ## Output behavior
 
+- Before encoding, the input is probed with ffprobe. If its first video stream
+  is already HEVC, the task skips encoding entirely: it copies the input to the
+  output (respecting the `overwrite` rule) and returns success. No ffmpeg
+  encode runs, so an already-HEVC source costs only a probe and a file copy.
+  This shortcut is skipped when `height` is set, because a resize still needs
+  an encode.
 - ffmpeg writes to a sibling part file (`<stem>.part<ext>`), which is renamed
   to `output` only after a successful exit. A failed, aborted, or timed-out
   attempt deletes the part file, so a retry is never blocked by partial data.

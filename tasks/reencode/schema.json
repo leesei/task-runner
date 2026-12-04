@@ -24,6 +24,12 @@
       "default": 24,
       "description": "Output frame rate"
     },
+    "height": {
+      "type": "integer",
+      "minimum": 2,
+      "multipleOf": 2,
+      "description": "Target output height in pixels (e.g. 720 for 720p); the width is computed from the height assuming 16:9. Omit to keep the source size."
+    },
     "acodec": {
       "type": "string",
       "enum": ["aac", "copy"],

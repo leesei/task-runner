@@ -11,7 +11,7 @@
   "agents": {
     "daemon": { "logPath": "../logs" },
     "cli": {
-      "argumentHint": "input=<path> output=<path> vbitrate:=<kbps> [fps:=24] [acodec=aac|copy] [abitrate:=96]",
+      "argumentHint": "input=<path> output=<path> vbitrate:=<kbps> [fps:=24] [height:=720] [acodec=aac|copy] [abitrate:=96]",
       "example": "tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850"
     }
   }
