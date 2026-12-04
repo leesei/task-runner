@@ -4,22 +4,22 @@
  * Starts the HTTP server, writes the descriptor, and waits for shutdown.
  * Serves the REST API and dashboard via Bun.serve.
  */
-import {
-  resolveDataDir,
-  openDatabase,
-  closeDatabase,
-  bootstrapDataDir,
-  configureDatabase,
-} from "../../db/database.ts";
-import { createLifecycle } from "../../core/lifecycle.ts";
-import { createEventBus } from "../../core/events.ts";
-import { createCore } from "../../core/service.ts";
-import { createRunner } from "../../runner/runner.ts";
-import { installConsoleInterception } from "../../runner/execution.ts";
-import { createApi } from "../../api/index.ts";
-import { getDashboardHtml } from "../dashboard.ts";
-import { DEFAULT_DATA_DIR_NAME } from "../../defaults.ts";
 import { join } from "node:path";
+import { createApi } from "../../api/index.ts";
+import { createEventBus } from "../../core/events.ts";
+import { createLifecycle } from "../../core/lifecycle.ts";
+import { createCore } from "../../core/service.ts";
+import {
+  bootstrapDataDir,
+  closeDatabase,
+  configureDatabase,
+  openDatabase,
+  resolveDataDir,
+} from "../../db/database.ts";
+import { DEFAULT_DATA_DIR_NAME } from "../../defaults.ts";
+import { installConsoleInterception } from "../../runner/execution.ts";
+import { createRunner } from "../../runner/runner.ts";
+import { getDashboardHtml } from "../dashboard.ts";
 
 export async function commandDaemon(
   dataDir: string,
@@ -68,11 +68,12 @@ export async function commandDaemon(
   const taskFolder = join(dataDir, "tasks");
   const devMode = dataDir === join(projectRoot, DEFAULT_DATA_DIR_NAME);
   const { loaded, warnings } = core.reload();
-  console.log(`Task folder: ${taskFolder}`);
-  console.log(`Loaded ${loaded} task(s)`);
+  console.log(`Data directory: ${dataDir}`);
   if (devMode) {
     console.log(`Dev mode: using project data directory ${dataDir}`);
   }
+  console.log(`Task folder: ${taskFolder}`);
+  console.log(`Loaded ${loaded} task(s)`);
   for (const warning of warnings) {
     console.warn(`Warning: ${warning}`);
   }
@@ -80,9 +81,13 @@ export async function commandDaemon(
   // Reset abandoned attempts, keep STOPPED queues stopped, autostart the rest.
   const { reset, started, stayedStopped } = core.recoverOnBoot();
   if (reset > 0) {
-    console.log(`Crash recovery: reset ${reset} RUNNING instance(s) to PENDING`);
+    console.log(
+      `Crash recovery: reset ${reset} RUNNING instance(s) to PENDING`,
+    );
   }
-  console.log(`Autostart: ${started} queue(s) processing, ${stayedStopped} stayed stopped`);
+  console.log(
+    `Autostart: ${started} queue(s) processing, ${stayedStopped} stayed stopped`,
+  );
 
   // Install console interception for log capture
   installConsoleInterception();
@@ -149,10 +154,12 @@ export async function commandDaemon(
     startedAt: new Date().toISOString(),
   };
 
-  fs.writeFileSync(`${dataDir}/daemon.json`, JSON.stringify(descriptor, null, 2));
+  fs.writeFileSync(
+    `${dataDir}/daemon.json`,
+    JSON.stringify(descriptor, null, 2),
+  );
 
   console.log(`tq daemon running on http://localhost:${actualPort}`);
-  console.log(`Data directory: ${dataDir}`);
   console.log("Press Ctrl+C to stop");
 
   // Handle shutdown
