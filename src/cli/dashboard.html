@@ -17,7 +17,9 @@
         --running: #f59e0b;
         --pending: #94a3b8;
       }
-      * { box-sizing: border-box; }
+      * {
+        box-sizing: border-box;
+      }
       html {
         /* Keep the layout width stable when the log panel toggles the page
            scrollbar, so selecting an instance does not shift the page. */
@@ -25,7 +27,9 @@
       }
       body {
         margin: 0;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+          Arial, sans-serif;
         background: var(--bg);
         color: var(--text);
         line-height: 1.5;
@@ -152,7 +156,8 @@
         border-collapse: collapse;
         font-size: 13px;
       }
-      th, td {
+      th,
+      td {
         text-align: left;
         padding: 8px 16px;
         border-bottom: 1px solid var(--border);
@@ -170,9 +175,14 @@
       }
       tbody tr {
         user-select: none;
+        -webkit-user-select: none; /* Safari */
       }
-      tbody tr.selected { background: rgba(56, 189, 248, 0.12); }
-      tbody tr:focus { outline: none; }
+      tbody tr.selected {
+        background: rgba(56, 189, 248, 0.12);
+      }
+      tbody tr:focus {
+        outline: none;
+      }
       tbody tr:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: -2px;
@@ -187,7 +197,9 @@
         text-align: center;
         cursor: default;
       }
-      tbody tr.empty-row:hover { background: transparent; }
+      tbody tr.empty-row:hover {
+        background: transparent;
+      }
       tbody tr:last-child td {
         border-bottom: none;
       }
@@ -200,13 +212,30 @@
         border: 1px solid var(--border);
         color: var(--muted);
       }
-      .badge.running { color: var(--running); border-color: rgba(245, 158, 11, 0.4); }
-      .badge.success { color: var(--success); border-color: rgba(34, 197, 94, 0.4); }
-      .badge.failed { color: var(--failed); border-color: rgba(248, 113, 113, 0.4); }
-      .badge.pending { color: var(--pending); }
-      .badge.processing { color: var(--accent); }
-      .badge.stopped { color: var(--muted); }
-      .badge.idle { color: var(--muted); }
+      .badge.running {
+        color: var(--running);
+        border-color: rgba(245, 158, 11, 0.4);
+      }
+      .badge.success {
+        color: var(--success);
+        border-color: rgba(34, 197, 94, 0.4);
+      }
+      .badge.failed {
+        color: var(--failed);
+        border-color: rgba(248, 113, 113, 0.4);
+      }
+      .badge.pending {
+        color: var(--pending);
+      }
+      .badge.processing {
+        color: var(--accent);
+      }
+      .badge.stopped {
+        color: var(--muted);
+      }
+      .badge.idle {
+        color: var(--muted);
+      }
       .actions {
         display: flex;
         gap: 8px;
@@ -298,7 +327,9 @@
         max-height: 420px;
         overflow: auto;
         background: #0b1026;
-        font-family: "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        font-family:
+          "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono",
+          "Courier New", monospace;
         font-size: 12px;
         white-space: pre-wrap;
         word-break: break-word;
@@ -307,14 +338,20 @@
         display: flex;
         gap: 12px;
       }
-      .log-line .ts { color: var(--muted); }
-      .log-line.stderr .text { color: var(--failed); }
+      .log-line .ts {
+        color: var(--muted);
+      }
+      .log-line.stderr .text {
+        color: var(--failed);
+      }
       .context-panel {
         padding: 12px 16px;
         max-height: 420px;
         overflow: auto;
         background: #0b1026;
-        font-family: "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        font-family:
+          "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono",
+          "Courier New", monospace;
         font-size: 12px;
       }
       .context-panel pre {
@@ -365,8 +402,13 @@
       .context-empty {
         color: var(--muted);
       }
-      .hidden { display: none; }
-      a.link { color: var(--accent); text-decoration: none; }
+      .hidden {
+        display: none;
+      }
+      a.link {
+        color: var(--accent);
+        text-decoration: none;
+      }
       kbd.hotkey {
         display: inline-block;
         padding: 0 5px;
@@ -410,7 +452,9 @@
         padding: 24px;
         background: rgba(2, 6, 23, 0.7);
       }
-      .help-overlay.hidden { display: none; }
+      .help-overlay.hidden {
+        display: none;
+      }
       .help-dialog {
         width: min(440px, 100%);
         max-height: 100%;
@@ -461,7 +505,9 @@
         margin: 0;
         color: var(--muted);
       }
-      .log-panel:focus { outline: none; }
+      .log-panel:focus {
+        outline: none;
+      }
       .log-panel:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: -2px;
@@ -478,7 +524,9 @@
           class="help-open"
           title="Keyboard shortcuts"
           aria-label="Keyboard shortcuts"
-        >?</button>
+        >
+          ?
+        </button>
         <div class="status" id="connection-status">connecting...</div>
       </div>
     </header>
@@ -508,7 +556,10 @@
       <div class="instance-grid" id="instance-grid">
         <section id="instances-section" class="hidden">
           <header>
-            <h2>Instances · <span id="instances-queue"></span> <kbd class="hotkey">i</kbd></h2>
+            <h2>
+              Instances · <span id="instances-queue"></span>
+              <kbd class="hotkey">i</kbd>
+            </h2>
             <div class="instances-tools">
               <div class="actions" id="instances-queue-actions"></div>
               <input
@@ -546,7 +597,10 @@
       </div>
       <section id="log-section" class="hidden">
         <header>
-          <h2>Instance log · <span id="log-instance"></span> <kbd class="hotkey">l</kbd></h2>
+          <h2>
+            Instance log · <span id="log-instance"></span>
+            <kbd class="hotkey">l</kbd>
+          </h2>
         </header>
         <div class="log-panel" id="log-panel" tabindex="0" aria-label="Instance log"></div>
       </section>
@@ -561,7 +615,14 @@
       <div class="help-dialog">
         <header>
           <h2 id="help-title">Keyboard shortcuts</h2>
-          <button type="button" id="help-close" aria-label="Close help" title="Close">✕</button>
+          <button
+            type="button"
+            id="help-close"
+            aria-label="Close help"
+            title="Close"
+          >
+            ✕
+          </button>
         </header>
         <dl class="help-list">
           <dt><kbd class="hotkey">q</kbd></dt>
@@ -576,7 +637,9 @@
           <dd>Move between rows or scroll the log</dd>
           <dt><kbd class="hotkey">Home</kbd> <kbd class="hotkey">End</kbd></dt>
           <dd>First/last row, or top/bottom of the log</dd>
-          <dt><kbd class="hotkey">Enter</kbd> <kbd class="hotkey">Space</kbd></dt>
+          <dt>
+            <kbd class="hotkey">Enter</kbd> <kbd class="hotkey">Space</kbd>
+          </dt>
           <dd>Select the focused row</dd>
           <dt><kbd class="hotkey">Esc</kbd></dt>
           <dd>Clear the filter or close this help</dd>
@@ -603,7 +666,9 @@
         "#instances-queue-actions",
       );
       const instancesSearch = document.querySelector("#instances-search");
-      const instancesTableBody = document.querySelector("#instances-table tbody");
+      const instancesTableBody = document.querySelector(
+        "#instances-table tbody",
+      );
       const instanceGrid = document.querySelector("#instance-grid");
       const contextSection = document.querySelector("#context-section");
       const contextInstance = document.querySelector("#context-instance");
@@ -672,9 +737,10 @@
 
       function displayUserId(inst) {
         if (inst.user_id) return inst.user_id;
-        const contextId = inst.input && typeof inst.input === "object"
-          ? inst.input.id
-          : undefined;
+        const contextId =
+          inst.input && typeof inst.input === "object"
+            ? inst.input.id
+            : undefined;
         return typeof contextId === "string" && contextId ? contextId : "-";
       }
 
@@ -742,7 +808,7 @@
         const active = document.activeElement;
         if (!active || !tbody.contains(active)) return null;
         const row = active.closest("tr");
-        return row ? row.dataset[key] ?? null : null;
+        return row ? (row.dataset[key] ?? null) : null;
       }
 
       function restoreRowFocus(tbody, key, value) {
@@ -760,7 +826,11 @@
 
       // Region hotkeys focus the list or log so arrows act in it right away.
       function focusQueueList() {
-        const selected = rowByKey(queuesTableBody, "queueId", state.selectedQueue);
+        const selected = rowByKey(
+          queuesTableBody,
+          "queueId",
+          state.selectedQueue,
+        );
         focusRow(selected || tableRows(queuesTableBody)[0]);
       }
 
@@ -854,8 +924,10 @@
         toggle.addEventListener("click", () => toggleQueue(queue.id, !paused));
         instancesQueueActions.appendChild(toggle);
         instancesQueueActions.appendChild(
-          makeActionButton("Clear", `Clear successful instances from ${queue.id}?`, () =>
-            clearQueue(queue.id, false),
+          makeActionButton(
+            "Clear",
+            `Clear successful instances from ${queue.id}?`,
+            () => clearQueue(queue.id, false),
           ),
         );
         instancesQueueActions.appendChild(
@@ -914,8 +986,10 @@
         });
         actions.appendChild(toggle);
         actions.appendChild(
-          makeActionButton("Clear", `Clear successful instances from ${q.id}?`, () =>
-            clearQueue(q.id, false),
+          makeActionButton(
+            "Clear",
+            `Clear successful instances from ${q.id}?`,
+            () => clearQueue(q.id, false),
           ),
         );
         actions.appendChild(
@@ -1071,7 +1145,9 @@
           clearSelection();
         }
         try {
-          const res = await fetch(`/api/queues/${encodeURIComponent(queueId)}/instances`);
+          const res = await fetch(
+            `/api/queues/${encodeURIComponent(queueId)}/instances`,
+          );
           const instances = await res.json();
           if (request !== queueInstancesRequest) return;
           state.instances = new Map(instances.map((inst) => [inst.id, inst]));
@@ -1192,7 +1268,8 @@
           const expected = prev
             ? prev.nextElementSibling
             : instancesTableBody.firstElementChild;
-          if (tr !== expected) instancesTableBody.insertBefore(tr, expected || null);
+          if (tr !== expected)
+            instancesTableBody.insertBefore(tr, expected || null);
           prev = tr;
         }
 
@@ -1335,9 +1412,7 @@
 
         const pre = document.createElement("pre");
         pre.textContent =
-          inst.input === undefined
-            ? "—"
-            : JSON.stringify(inst.input, null, 2);
+          inst.input === undefined ? "—" : JSON.stringify(inst.input, null, 2);
         contextPanel.appendChild(pre);
 
         if (inst.cwd) {
@@ -1422,7 +1497,8 @@
       function appendLogLine(rec) {
         // Keep following new output only while the reader is at the bottom.
         const follow =
-          logPanel.scrollHeight - logPanel.scrollTop - logPanel.clientHeight < 40;
+          logPanel.scrollHeight - logPanel.scrollTop - logPanel.clientHeight <
+          40;
         const div = document.createElement("div");
         div.className = "log-line" + (rec.stream === "stderr" ? " stderr" : "");
         const ts = document.createElement("span");
