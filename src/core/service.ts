@@ -127,7 +127,11 @@ export interface ReloadResult {
 }
 
 export interface Core {
-  enqueue(taskId: string, input: unknown, options?: EnqueueOptions): EnqueueResult;
+  enqueue(
+    taskId: string,
+    input: unknown,
+    options?: EnqueueOptions,
+  ): EnqueueResult;
   getTaskInputSchema(taskId: string): object | null;
 
   listQueues(): QueueSummary[];
@@ -199,8 +203,7 @@ function summaryFromQueue(db: DB, queue: QueueRow): QueueSummary {
     pending: counts.pending,
     succeeded: counts.succeeded,
     failed: counts.failed,
-    total:
-      counts.running + counts.pending + counts.succeeded + counts.failed,
+    total: counts.running + counts.pending + counts.succeeded + counts.failed,
   };
 }
 
@@ -267,7 +270,8 @@ function contextUserId(input: unknown): string | undefined {
 
 export function createCore(config: CoreConfig): Core {
   const { db, lifecycle, projectRoot, dataDir } = config;
-  const controlTimeoutMs = config.controlTimeoutMs ?? DEFAULT_CONTROL_TIMEOUT_MS;
+  const controlTimeoutMs =
+    config.controlTimeoutMs ?? DEFAULT_CONTROL_TIMEOUT_MS;
 
   return {
     enqueue(taskId, input, options = {}) {
@@ -330,7 +334,9 @@ export function createCore(config: CoreConfig): Core {
 
     listInstances(queueId, state) {
       const instances = getInstancesByQueue(db, queueId);
-      return state ? instances.filter((instance) => instance.state === state) : instances;
+      return state
+        ? instances.filter((instance) => instance.state === state)
+        : instances;
     },
 
     getInstance(instanceId) {

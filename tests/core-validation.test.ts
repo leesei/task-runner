@@ -30,7 +30,11 @@ const SCHEMA = {
   type: "object",
   required: ["filepath", "count"],
   properties: {
-    filepath: { type: "string", format: "path", description: "File to inspect" },
+    filepath: {
+      type: "string",
+      format: "path",
+      description: "File to inspect",
+    },
     count: { type: "integer", minimum: 1, maximum: 5 },
     mode: { type: "string", enum: ["fast", "slow"] },
     verbose: { type: "boolean", default: false },
@@ -146,7 +150,10 @@ describe("Seam A: core enqueue validation", () => {
   test("rejects a value below the minimum", () => {
     let caught: unknown;
     try {
-      harness.core.enqueue("default:validated", { filepath: "/tmp/a", count: 0 });
+      harness.core.enqueue("default:validated", {
+        filepath: "/tmp/a",
+        count: 0,
+      });
     } catch (err) {
       caught = err;
     }

@@ -19,5 +19,6 @@
 - [x] Port conflict on start is a clear error, not a silent change
 
 ## Evidence
+
 - All tests pass: `bun test` (112 pass, 0 fail, 434 expect() calls across 14 files)
 - Descriptor written/removed, pid-based liveness, recovery/autostart behavior implemented as specified.

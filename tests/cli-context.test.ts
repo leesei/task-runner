@@ -2,7 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { buildContext, resolveContextPaths, UsageError } from "../src/cli/context.ts";
+import {
+  buildContext,
+  resolveContextPaths,
+  UsageError,
+} from "../src/cli/context.ts";
 import {
   bootstrapDataDir,
   closeDatabase,
@@ -64,7 +68,10 @@ describe("CLI context grammar", () => {
 
   test("@file reads JSON relative to the invocation directory", () => {
     const dir = makeTempDir();
-    writeFileSync(join(dir, "context.json"), JSON.stringify({ filepath: "fixture/1" }));
+    writeFileSync(
+      join(dir, "context.json"),
+      JSON.stringify({ filepath: "fixture/1" }),
+    );
     try {
       const input = buildContext(["@context.json"], {
         schema: PATH_SCHEMA,
@@ -89,7 +96,7 @@ describe("CLI context grammar", () => {
 
   test("name:=value parses JSON values", () => {
     const input = buildContext(
-      ["count:=3", "verbose:=true", "mode:=null", "filepath:={\"nested\":[1,2]}"],
+      ["count:=3", "verbose:=true", "mode:=null", 'filepath:={"nested":[1,2]}'],
       { schema: null, cwd: "/work/project" },
     );
     expect(input).toEqual({
@@ -135,7 +142,10 @@ describe("CLI context grammar", () => {
 
   test("invalid name:=value JSON is a usage error", () => {
     expect(() =>
-      buildContext(["count:=nope"], { schema: PATH_SCHEMA, cwd: "/work/project" }),
+      buildContext(["count:=nope"], {
+        schema: PATH_SCHEMA,
+        cwd: "/work/project",
+      }),
     ).toThrow(UsageError);
   });
 
@@ -213,11 +223,7 @@ describe("CLI context grammar", () => {
       "/work/project",
     );
     expect(input).toEqual({
-      files: [
-        "/work/project/a.txt",
-        "/abs/b.txt",
-        "/work/c.txt",
-      ],
+      files: ["/work/project/a.txt", "/abs/b.txt", "/work/c.txt"],
     });
   });
 });
@@ -407,7 +413,11 @@ describe("Seam B: tq add context sources and validation", () => {
   });
 
   test("name=value assignments store strings", async () => {
-    const result = await runCli(["add", "default:path-task", "filepath=fixture/x"]);
+    const result = await runCli([
+      "add",
+      "default:path-task",
+      "filepath=fixture/x",
+    ]);
     expect(result.exitCode).toBe(0);
     expect(latestInput("default:path-task")).toEqual({
       filepath: join(projectDir, "fixture/x"),

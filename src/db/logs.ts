@@ -23,7 +23,12 @@ export function getLogPath(db: DB, instanceId: number): string | null {
   return instance.log_path;
 }
 
-export function appendLog(db: DB, instanceId: number, stream: "stdout" | "stderr", text: string): void {
+export function appendLog(
+  db: DB,
+  instanceId: number,
+  stream: "stdout" | "stderr",
+  text: string,
+): void {
   const instance = getInstance(db, instanceId);
   if (!instance?.log_path) return;
   appendLogLine(instance.log_path, stream, text);
@@ -76,7 +81,7 @@ export function mergeLogRecords(records: LogRecord[]): string {
       if (a.timestamp > b.timestamp) return 1;
       return 0;
     })
-    .map(r => r.text)
+    .map((r) => r.text)
     .join("");
 }
 
@@ -89,5 +94,7 @@ export function createLogFile(logDir: string, instanceId: number): string {
 export function deleteLogFile(logPath: string | null): void {
   if (!logPath) return;
   const fs = require("node:fs");
-  try { fs.unlinkSync(logPath); } catch {}
+  try {
+    fs.unlinkSync(logPath);
+  } catch {}
 }

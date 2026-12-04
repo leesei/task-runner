@@ -14,10 +14,10 @@ tq add default:env '{"filter":"TASKRUNNER","values":false}'
 
 ## Input
 
-| Field   | Type    | Required | Description                                               |
-|---------|---------|----------|-----------------------------------------------------------|
-| filter  | string  | no       | Only show env vars whose name starts with this prefix     |
-| values  | boolean | no       | Show values (default true; sensitive values always redacted) |
+| Field  | Type    | Required | Description                                                  |
+| ------ | ------- | -------- | ------------------------------------------------------------ |
+| filter | string  | no       | Only show env vars whose name starts with this prefix        |
+| values | boolean | no       | Show values (default true; sensitive values always redacted) |
 
 ## Entrypoint
 

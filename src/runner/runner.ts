@@ -39,7 +39,10 @@ export function createRunner(config: RunnerConfig) {
   const abortGraceMs = config.abortGraceMs ?? DEFAULT_ABORT_GRACE_MS;
   const controllers = new Map<string, ControllerEntry>();
 
-  function controllerKey(token: { instanceId: number; attempt: number }): string {
+  function controllerKey(token: {
+    instanceId: number;
+    attempt: number;
+  }): string {
     return `${token.instanceId}:${token.attempt}`;
   }
 

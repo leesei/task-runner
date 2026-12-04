@@ -3,7 +3,11 @@ import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { commandConfig } from "../src/cli/commands/config.ts";
-import { openDatabase, closeDatabase, resolveDataDir } from "../src/db/database.ts";
+import {
+  openDatabase,
+  closeDatabase,
+  resolveDataDir,
+} from "../src/db/database.ts";
 import { insertTask } from "../src/db/queries.ts";
 
 const tempDirs: string[] = [];
@@ -47,12 +51,7 @@ async function captureConfig(
     lines.push(args.map(String).join(" "));
   };
   try {
-    const code = await commandConfig(
-      dataDir,
-      null,
-      flags,
-      "/project",
-    );
+    const code = await commandConfig(dataDir, null, flags, "/project");
     expect(code).toBe(0);
   } finally {
     console.log = original;

@@ -12,9 +12,9 @@ tq add default:ls '{"filepath":"fixture/1"}'
 
 ## Input
 
-| Field    | Type   | Required | Description                                      |
-|----------|--------|----------|--------------------------------------------------|
-| filepath | string | no       | Directory path to list; defaults to `ctx.cwd`     |
+| Field    | Type   | Required | Description                                   |
+| -------- | ------ | -------- | --------------------------------------------- |
+| filepath | string | no       | Directory path to list; defaults to `ctx.cwd` |
 
 ## Settings
 

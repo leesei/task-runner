@@ -7,7 +7,9 @@
 
 import { openCliCore } from "../core.ts";
 
-function printRecords(records: { timestamp: string; stream: string; text: string }[]): void {
+function printRecords(
+  records: { timestamp: string; stream: string; text: string }[],
+): void {
   if (records.length === 0) {
     console.log("(no logs)");
     return;

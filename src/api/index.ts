@@ -11,8 +11,6 @@ import type { EventBus, LifecycleEvent } from "../core/events.ts";
 import type { InstanceState } from "../db/schema.ts";
 import { readLogFile } from "../db/logs.ts";
 
-
-
 export interface ApiError {
   code: string;
   message: string;
@@ -41,7 +39,11 @@ function json(value: unknown, status = 200): Response {
 
 function coreErrorResponse(err: unknown): Response {
   if (!(err instanceof CoreError)) {
-    return jsonError("INTERNAL_ERROR", err instanceof Error ? err.message : "Internal error", 500);
+    return jsonError(
+      "INTERNAL_ERROR",
+      err instanceof Error ? err.message : "Internal error",
+      500,
+    );
   }
   switch (err.code) {
     case "TASK_NOT_FOUND":
@@ -89,7 +91,8 @@ export function createApi(h: ApiHandlers) {
 
   function handleHealth(): Response {
     const descriptorPath = `${dataDir}/daemon.json`;
-    let descriptor: { pid: number; port: number; startedAt: string } | null = null;
+    let descriptor: { pid: number; port: number; startedAt: string } | null =
+      null;
     try {
       const raw = require("node:fs").readFileSync(descriptorPath, "utf-8");
       descriptor = JSON.parse(raw);
@@ -118,14 +121,22 @@ export function createApi(h: ApiHandlers) {
     return json(queue);
   }
 
-  function handleQueueInstances(queueId: string, stateFilter?: string): Response {
+  function handleQueueInstances(
+    queueId: string,
+    stateFilter?: string,
+  ): Response {
     if (!core.getQueue(queueId)) {
       return jsonError("QUEUE_NOT_FOUND", `Queue not found: ${queueId}`, 404);
     }
 
     let state: InstanceState | undefined;
     if (stateFilter && stateFilter !== "all") {
-      const validStates: InstanceState[] = ["PENDING", "RUNNING", "SUCCESS", "FAILED"];
+      const validStates: InstanceState[] = [
+        "PENDING",
+        "RUNNING",
+        "SUCCESS",
+        "FAILED",
+      ];
       if (!validStates.includes(stateFilter as InstanceState)) {
         return jsonError(
           "INVALID_STATE_FILTER",
@@ -158,7 +169,11 @@ export function createApi(h: ApiHandlers) {
   function handleInstanceLog(instanceId: number): Response {
     const log = core.readInstanceLog(instanceId);
     if (!log) {
-      return jsonError("INSTANCE_NOT_FOUND", `Instance not found: ${instanceId}`, 404);
+      return jsonError(
+        "INSTANCE_NOT_FOUND",
+        `Instance not found: ${instanceId}`,
+        404,
+      );
     }
     return json(log.records);
   }
@@ -196,7 +211,9 @@ export function createApi(h: ApiHandlers) {
       return json({
         success: true,
         state: result.queueState,
-        returnedToPending: result.cancelled.map((token: any) => token.instanceId),
+        returnedToPending: result.cancelled.map(
+          (token: any) => token.instanceId,
+        ),
       });
     } catch (err) {
       return coreErrorResponse(err);
@@ -230,7 +247,11 @@ export function createApi(h: ApiHandlers) {
   function handleInstanceDetail(instanceId: number): Response {
     const instance = core.getInstance(instanceId);
     if (!instance) {
-      return jsonError("INSTANCE_NOT_FOUND", `Instance not found: ${instanceId}`, 404);
+      return jsonError(
+        "INSTANCE_NOT_FOUND",
+        `Instance not found: ${instanceId}`,
+        404,
+      );
     }
     return json({
       id: instance.id,
@@ -299,11 +320,14 @@ export function createApi(h: ApiHandlers) {
       const apiPath = pathname.replace(/^\/api\//, "");
 
       if (apiPath === "health") {
-        return req.method === "GET" ? handleHealth() : jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
+        return req.method === "GET"
+          ? handleHealth()
+          : jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
       }
 
       if (apiPath === "events") {
-        if (req.method !== "GET") return jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
+        if (req.method !== "GET")
+          return jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
         // SSE can stay quiet for a long time. Bun closes an idle connection
         // after 10 seconds by default, so disable the timeout per request.
         server?.timeout(req, 0);
@@ -311,15 +335,21 @@ export function createApi(h: ApiHandlers) {
       }
 
       if (apiPath === "tasks") {
-        return req.method === "GET" ? json(core.listTasks()) : jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
+        return req.method === "GET"
+          ? json(core.listTasks())
+          : jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
       }
 
       if (apiPath === "reload") {
-        return req.method === "POST" ? handleReload() : jsonError("METHOD_NOT_ALLOWED", "Only POST allowed", 405);
+        return req.method === "POST"
+          ? handleReload()
+          : jsonError("METHOD_NOT_ALLOWED", "Only POST allowed", 405);
       }
 
       if (apiPath === "queues") {
-        return req.method === "GET" ? json(core.listQueues()) : jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
+        return req.method === "GET"
+          ? json(core.listQueues())
+          : jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
       }
 
       const queueMatch = apiPath.match(/^queues\/([^\/]+)((?:\/.*)?)$/);
@@ -330,36 +360,65 @@ export function createApi(h: ApiHandlers) {
         if (subPath === "") {
           if (req.method === "GET") {
             const queue = core.getQueue(queueId);
-            if (!queue) return jsonError("QUEUE_NOT_FOUND", `Queue not found: ${queueId}`, 404);
+            if (!queue)
+              return jsonError(
+                "QUEUE_NOT_FOUND",
+                `Queue not found: ${queueId}`,
+                404,
+              );
             return json(queue);
           }
-          if (req.method === "POST" && url.searchParams.get("clear") === "success") {
+          if (
+            req.method === "POST" &&
+            url.searchParams.get("clear") === "success"
+          ) {
             return handleClearQueue(queueId, false);
           }
-          if (req.method === "POST" && url.searchParams.get("clear") === "all") {
+          if (
+            req.method === "POST" &&
+            url.searchParams.get("clear") === "all"
+          ) {
             return handleClearQueue(queueId, true);
           }
-          return jsonError("NOT_FOUND", `No handler for /api/queues/${queueId}`, 404);
+          return jsonError(
+            "NOT_FOUND",
+            `No handler for /api/queues/${queueId}`,
+            404,
+          );
         }
 
         if (subPath === "/instances") {
-          if (req.method !== "GET") return jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
-          return handleQueueInstances(queueId, url.searchParams.get("state") ?? undefined);
+          if (req.method !== "GET")
+            return jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
+          return handleQueueInstances(
+            queueId,
+            url.searchParams.get("state") ?? undefined,
+          );
         }
 
         if (subPath === "/start") {
-          return req.method === "POST" ? handleStartQueue(queueId) : jsonError("METHOD_NOT_ALLOWED", "Only POST allowed", 405);
+          return req.method === "POST"
+            ? handleStartQueue(queueId)
+            : jsonError("METHOD_NOT_ALLOWED", "Only POST allowed", 405);
         }
 
         if (subPath === "/stop") {
-          return req.method === "POST" ? handleStopQueue(queueId) : jsonError("METHOD_NOT_ALLOWED", "Only POST allowed", 405);
+          return req.method === "POST"
+            ? handleStopQueue(queueId)
+            : jsonError("METHOD_NOT_ALLOWED", "Only POST allowed", 405);
         }
 
         if (subPath === "/abort") {
-          return req.method === "POST" ? await handleAbortQueue(queueId) : jsonError("METHOD_NOT_ALLOWED", "Only POST allowed", 405);
+          return req.method === "POST"
+            ? await handleAbortQueue(queueId)
+            : jsonError("METHOD_NOT_ALLOWED", "Only POST allowed", 405);
         }
 
-        return jsonError("NOT_FOUND", `Unknown queue sub-resource: ${subPath}`, 404);
+        return jsonError(
+          "NOT_FOUND",
+          `Unknown queue sub-resource: ${subPath}`,
+          404,
+        );
       }
 
       if (apiPath === "instances") {
@@ -375,7 +434,11 @@ export function createApi(h: ApiHandlers) {
         if (subPath === "") {
           if (req.method === "GET") return handleInstanceDetail(instanceId);
           if (req.method === "DELETE") return handleDeleteInstance(instanceId);
-          return jsonError("METHOD_NOT_ALLOWED", "Only GET and DELETE allowed", 405);
+          return jsonError(
+            "METHOD_NOT_ALLOWED",
+            "Only GET and DELETE allowed",
+            405,
+          );
         }
 
         if (subPath === "/retry") {
@@ -385,24 +448,34 @@ export function createApi(h: ApiHandlers) {
         }
 
         if (subPath === "/log") {
-          if (req.method !== "GET") return jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
+          if (req.method !== "GET")
+            return jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
           return handleInstanceLog(instanceId);
         }
 
         if (subPath === "/log/stream") {
-          if (req.method !== "GET") return jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
+          if (req.method !== "GET")
+            return jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
           // The log stream may be quiet between writes; keep it open past
           // Bun's default 10-second idle timeout.
           server?.timeout(req, 0);
           return handleLogStream(instanceId, req);
         }
 
-        return jsonError("NOT_FOUND", `Unknown instance sub-resource: ${subPath}`, 404);
+        return jsonError(
+          "NOT_FOUND",
+          `Unknown instance sub-resource: ${subPath}`,
+          404,
+        );
       }
 
       return jsonError("NOT_FOUND", `Unknown endpoint: ${pathname}`, 404);
     } catch (err: unknown) {
-      return jsonError("INTERNAL_ERROR", err instanceof Error ? err.message : "Internal error", 500);
+      return jsonError(
+        "INTERNAL_ERROR",
+        err instanceof Error ? err.message : "Internal error",
+        500,
+      );
     }
   }
 
@@ -411,17 +484,37 @@ export function createApi(h: ApiHandlers) {
     try {
       const parsed = await req.json();
       if (!parsed || typeof (parsed as { task?: unknown }).task !== "string") {
-        return jsonError("INVALID_REQUEST", "Request body must be { task: string, input: any, id?: string }", 400);
+        return jsonError(
+          "INVALID_REQUEST",
+          "Request body must be { task: string, input: any, id?: string }",
+          400,
+        );
       }
       const cwd = (parsed as { cwd?: unknown }).cwd;
       if (cwd !== undefined && typeof cwd !== "string") {
-        return jsonError("INVALID_REQUEST", "cwd must be an absolute path string", 400);
+        return jsonError(
+          "INVALID_REQUEST",
+          "cwd must be an absolute path string",
+          400,
+        );
       }
       const id = (parsed as { id?: unknown }).id;
-      if (id !== undefined && (typeof id !== "string" || id.trim().length === 0)) {
-        return jsonError("INVALID_REQUEST", "id must be a non-empty string", 400);
+      if (
+        id !== undefined &&
+        (typeof id !== "string" || id.trim().length === 0)
+      ) {
+        return jsonError(
+          "INVALID_REQUEST",
+          "id must be a non-empty string",
+          400,
+        );
       }
-      body = parsed as { task: string; input: unknown; cwd?: string; id?: string };
+      body = parsed as {
+        task: string;
+        input: unknown;
+        cwd?: string;
+        id?: string;
+      };
     } catch {
       return jsonError("INVALID_JSON", "Request body must be valid JSON", 400);
     }
@@ -446,7 +539,9 @@ export function createApi(h: ApiHandlers) {
           if (backlog >= MAX_BACKLOG) {
             closed = true;
             unsubscribe?.();
-            try { controller.close(); } catch {}
+            try {
+              controller.close();
+            } catch {}
             return;
           }
           backlog++;
@@ -479,7 +574,9 @@ export function createApi(h: ApiHandlers) {
         const onAbort = () => {
           closed = true;
           unsubscribe?.();
-          try { controller.close(); } catch {}
+          try {
+            controller.close();
+          } catch {}
         };
 
         req.signal.addEventListener("abort", onAbort);
@@ -498,7 +595,7 @@ export function createApi(h: ApiHandlers) {
       headers: {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
-        "Connection": "keep-alive",
+        Connection: "keep-alive",
       },
     });
   }
@@ -506,7 +603,11 @@ export function createApi(h: ApiHandlers) {
   function handleLogStream(instanceId: number, req: Request): Response {
     const instance = core.getInstance(instanceId);
     if (!instance) {
-      return jsonError("INSTANCE_NOT_FOUND", `Instance not found: ${instanceId}`, 404);
+      return jsonError(
+        "INSTANCE_NOT_FOUND",
+        `Instance not found: ${instanceId}`,
+        404,
+      );
     }
 
     const encoder = new TextEncoder();
@@ -518,7 +619,9 @@ export function createApi(h: ApiHandlers) {
       start(controller) {
         const pushExisting = () => {
           if (closed || !logPath) {
-            try { controller.close(); } catch {}
+            try {
+              controller.close();
+            } catch {}
             return;
           }
           try {
@@ -540,7 +643,9 @@ export function createApi(h: ApiHandlers) {
 
         const onAbort = () => {
           closed = true;
-          try { controller.close(); } catch {}
+          try {
+            controller.close();
+          } catch {}
         };
 
         req.signal.addEventListener("abort", onAbort);
@@ -554,7 +659,7 @@ export function createApi(h: ApiHandlers) {
       headers: {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
-        "Connection": "keep-alive",
+        Connection: "keep-alive",
       },
     });
   }

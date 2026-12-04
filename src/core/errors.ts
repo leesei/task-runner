@@ -32,7 +32,11 @@ export class CoreError extends Error {
   /** Present for CLEAR_REFUSED_RUNNING. */
   readonly runningIds?: number[];
 
-  constructor(code: CoreErrorCode, message: string, details: CoreErrorDetails = {}) {
+  constructor(
+    code: CoreErrorCode,
+    message: string,
+    details: CoreErrorDetails = {},
+  ) {
     super(message);
     this.name = "CoreError";
     this.code = code;

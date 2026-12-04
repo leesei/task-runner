@@ -62,7 +62,12 @@ describe("Seam C: HTTP enqueue validation parity", () => {
     });
     loadAllTasks(db, projectDir, []);
     harness = createHarness(db, dataDir, projectDir);
-    api = createApi({ core: harness.core, events: harness.events, dataDir, cwd: projectDir });
+    api = createApi({
+      core: harness.core,
+      events: harness.events,
+      dataDir,
+      cwd: projectDir,
+    });
   });
 
   afterAll(() => {
@@ -119,9 +124,9 @@ describe("Seam C: HTTP enqueue validation parity", () => {
 
     const res = await post({ task: "default:validated", input });
     const body = (await res.json()) as any;
-    expect(
-      body.issues.map((i: { path: string }) => i.path).sort(),
-    ).toEqual(coreIssues.map((i) => i.path).sort());
+    expect(body.issues.map((i: { path: string }) => i.path).sort()).toEqual(
+      coreIssues.map((i) => i.path).sort(),
+    );
   });
 
   test("unknown task returns 404 TASK_NOT_FOUND", async () => {

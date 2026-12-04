@@ -14,9 +14,9 @@ tq add default:cat '{"filepath":"fixture/1/1.srt","limit":20}'
 
 ## Input
 
-| Field    | Type    | Required | Description                              |
-|----------|---------|----------|------------------------------------------|
-| filepath | string  | yes      | Path to the file to print                |
+| Field    | Type    | Required | Description                                     |
+| -------- | ------- | -------- | ----------------------------------------------- |
+| filepath | string  | yes      | Path to the file to print                       |
 | limit    | integer | no       | Maximum number of lines to print (0 = no limit) |
 
 ## Entrypoint

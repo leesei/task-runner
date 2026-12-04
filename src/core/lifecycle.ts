@@ -217,10 +217,11 @@ export function createLifecycle(config: LifecycleConfig): Lifecycle {
     collected: LifecycleEvent[],
   ): QueueState {
     if (queue.state === state) return queue.state;
-    db.run(
-      "UPDATE queues SET state = ?, updated_at = ? WHERE id = ?",
-      [state, now().toISOString(), queue.id],
-    );
+    db.run("UPDATE queues SET state = ?, updated_at = ? WHERE id = ?", [
+      state,
+      now().toISOString(),
+      queue.id,
+    ]);
     collected.push({ type: "queueStateChanged", queueId: queue.id, state });
     return state;
   }
@@ -234,7 +235,10 @@ export function createLifecycle(config: LifecycleConfig): Lifecycle {
    * `claim()` and `claimQueue()` share this helper; it is not a separate
    * scheduling policy.
    */
-  function claimFromQueue(queueId: string, collected: LifecycleEvent[]): Claim[] {
+  function claimFromQueue(
+    queueId: string,
+    collected: LifecycleEvent[],
+  ): Claim[] {
     const queue = getQueue(queueId);
     if (!queue || queue.state !== "PROCESSING") return [];
 
@@ -342,7 +346,8 @@ export function createLifecycle(config: LifecycleConfig): Lifecycle {
           ],
         );
         const id = Number(
-          (inserted as { lastInsertRowid?: number | bigint }).lastInsertRowid ?? 0,
+          (inserted as { lastInsertRowid?: number | bigint }).lastInsertRowid ??
+            0,
         );
 
         collected.push({
@@ -437,7 +442,8 @@ export function createLifecycle(config: LifecycleConfig): Lifecycle {
         }
 
         const endedAt = now();
-        const state: InstanceState = outcome.kind === "success" ? "SUCCESS" : "FAILED";
+        const state: InstanceState =
+          outcome.kind === "success" ? "SUCCESS" : "FAILED";
         const exitCode =
           outcome.kind === "success"
             ? 0
@@ -446,7 +452,7 @@ export function createLifecycle(config: LifecycleConfig): Lifecycle {
               : null;
         const reason =
           outcome.kind === "failure"
-            ? outcome.reason ?? null
+            ? (outcome.reason ?? null)
             : outcome.kind === "timeout"
               ? "timeout"
               : null;
@@ -533,7 +539,10 @@ export function createLifecycle(config: LifecycleConfig): Lifecycle {
              WHERE id = ? AND state = 'RUNNING' AND attempt = ?`,
             [instance.id, instance.attempt],
           );
-          cancelled.push({ instanceId: instance.id, attempt: instance.attempt });
+          cancelled.push({
+            instanceId: instance.id,
+            attempt: instance.attempt,
+          });
           collected.push({
             type: "instanceStateChanged",
             instanceId: instance.id,

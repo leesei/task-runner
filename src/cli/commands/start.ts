@@ -21,7 +21,9 @@ export async function commandStart(
   }
 
   if (!daemonRunning) {
-    console.error("Error: daemon is not running. Start it with `tq daemon` first.");
+    console.error(
+      "Error: daemon is not running. Start it with `tq daemon` first.",
+    );
     return 1;
   }
 

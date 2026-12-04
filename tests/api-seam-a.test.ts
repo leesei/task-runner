@@ -160,8 +160,17 @@ describe("Seam A: Daemon HTTP API", () => {
     harness.lifecycle.recoverOnBoot();
     installConsoleInterception();
 
-    api = createApi({ core: harness.core, events: harness.events, dataDir, cwd: projectDir });
-    runner = createRunner({ db, lifecycle: harness.lifecycle, pollIntervalMs: 5 });
+    api = createApi({
+      core: harness.core,
+      events: harness.events,
+      dataDir,
+      cwd: projectDir,
+    });
+    runner = createRunner({
+      db,
+      lifecycle: harness.lifecycle,
+      pollIntervalMs: 5,
+    });
 
     server = Bun.serve({ port: 0, fetch: api });
     baseUrl = `http://localhost:${server.port}`;
@@ -429,7 +438,9 @@ describe("Seam A: Daemon HTTP API", () => {
       new Request(`${baseUrl}/api/events`),
       fakeServer,
     );
-    expect(eventsRes.headers.get("content-type")).toContain("text/event-stream");
+    expect(eventsRes.headers.get("content-type")).toContain(
+      "text/event-stream",
+    );
     await eventsRes.body?.cancel();
 
     const { id } = harness.core.enqueue("default:echo", {});

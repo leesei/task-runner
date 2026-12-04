@@ -15,7 +15,9 @@ export async function commandReload(
   _flags: Record<string, string | true>,
 ): Promise<number> {
   if (!daemonRunning) {
-    console.error("Error: daemon is not running. Start it with `tq daemon` first.");
+    console.error(
+      "Error: daemon is not running. Start it with `tq daemon` first.",
+    );
     return 1;
   }
 

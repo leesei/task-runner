@@ -40,17 +40,17 @@ temporary name and renames it after inspecting the result.
 
 ## Input
 
-| Field     | Type    | Required | Default                 | Description                                             |
-| --------- | ------- | -------- | ----------------------- | ------------------------------------------------------- |
-| input     | string  | yes      | —                       | Source video file                                       |
-| output    | string  | yes      | —                       | Destination video file; must have an extension          |
-| vbitrate  | integer | yes      | —                       | Video bitrate in kbps                                   |
-| fps       | number  | no       | 24                      | Output frame rate                                       |
-| height    | integer | no       | —                       | Target output height in pixels (e.g. 720 for 720p); width is computed assuming 16:9; must be even |
-| acodec    | string  | no       | `aac`                   | `aac` or `copy` (copy keeps the source audio stream)    |
-| abitrate  | integer | no       | 96                      | Audio bitrate in kbps; ignored when `acodec` is `copy`  |
-| device    | string  | no       | `/dev/dri/renderD128`   | VAAPI render device                                     |
-| overwrite | boolean | no       | `false`                 | Replace an existing output file                         |
+| Field     | Type    | Required | Default               | Description                                                                                       |
+| --------- | ------- | -------- | --------------------- | ------------------------------------------------------------------------------------------------- |
+| input     | string  | yes      | —                     | Source video file                                                                                 |
+| output    | string  | yes      | —                     | Destination video file; must have an extension                                                    |
+| vbitrate  | integer | yes      | —                     | Video bitrate in kbps                                                                             |
+| fps       | number  | no       | 24                    | Output frame rate                                                                                 |
+| height    | integer | no       | —                     | Target output height in pixels (e.g. 720 for 720p); width is computed assuming 16:9; must be even |
+| acodec    | string  | no       | `aac`                 | `aac` or `copy` (copy keeps the source audio stream)                                              |
+| abitrate  | integer | no       | 96                    | Audio bitrate in kbps; ignored when `acodec` is `copy`                                            |
+| device    | string  | no       | `/dev/dri/renderD128` | VAAPI render device                                                                               |
+| overwrite | boolean | no       | `false`               | Replace an existing output file                                                                   |
 
 Relative paths resolve against the instance working directory (`ctx.cwd`) and,
 for the CLI, are stored as absolute paths by `tq add`.

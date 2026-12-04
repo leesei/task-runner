@@ -72,8 +72,8 @@ CREATE INDEX IF NOT EXISTS idx_instances_created_at ON instances(created_at);
 CREATE INDEX IF NOT EXISTS idx_control_requests_pending ON control_requests(consumed_at, id);
 `;
 
-export type QueueState = 'IDLE' | 'PROCESSING' | 'STOPPED';
-export type InstanceState = 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED';
+export type QueueState = "IDLE" | "PROCESSING" | "STOPPED";
+export type InstanceState = "PENDING" | "RUNNING" | "SUCCESS" | "FAILED";
 
 export interface TaskRow {
   id: string;

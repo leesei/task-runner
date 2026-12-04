@@ -58,7 +58,11 @@ function parseManifest(path: string): TaskManifest | null {
 function readSchema(path: string): object | null {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf-8"));
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
       return null;
     }
     return parsed as object;
@@ -86,7 +90,9 @@ function resolveTaskDir(
   if (!existsSync(settingsPath)) {
     return {
       task: null,
-      warnings: [`${source} task folder ${folder}: missing settings.json (skipped)`],
+      warnings: [
+        `${source} task folder ${folder}: missing settings.json (skipped)`,
+      ],
     };
   }
 

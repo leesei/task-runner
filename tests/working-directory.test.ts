@@ -69,7 +69,9 @@ async function waitFor(
 
 function logText(logPath: string | null): string {
   if (!logPath) return "";
-  return readLogFile(logPath).map((record) => record.text).join("\n");
+  return readLogFile(logPath)
+    .map((record) => record.text)
+    .join("\n");
 }
 
 describe("instance working directory", () => {
@@ -158,11 +160,7 @@ describe("instance working directory", () => {
     const file = join(makeTempDir("tq-cwd-file-"), "not-a-dir");
     writeFileSync(file, "");
 
-    const cases = [
-      "relative/path",
-      join(projectDir, "does-not-exist"),
-      file,
-    ];
+    const cases = ["relative/path", join(projectDir, "does-not-exist"), file];
 
     for (const cwd of cases) {
       let error: unknown;
@@ -213,7 +211,9 @@ describe("instance working directory", () => {
     const instance = core.getInstance(result.id)!;
     expect(instance.failure_reason).toBe("cwd_not_found");
     expect(instance.exit_code).toBe(1);
-    expect(logText(instance.log_path)).toContain("working directory not available");
+    expect(logText(instance.log_path)).toContain(
+      "working directory not available",
+    );
     expect(existsSync(marker)).toBe(false);
   });
 

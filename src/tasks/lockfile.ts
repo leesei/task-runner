@@ -55,9 +55,7 @@ export function addPackage(
   const lockfile = readLockfile(dataDir);
 
   // Check if package already exists
-  const existingIdx = lockfile.packages.findIndex(
-    p => p.name === name,
-  );
+  const existingIdx = lockfile.packages.findIndex((p) => p.name === name);
 
   const packageEntry: LockedPackage = {
     name,
@@ -78,14 +76,16 @@ export function addPackage(
 
 export function removePackage(dataDir: string, name: string): Lockfile {
   const lockfile = readLockfile(dataDir);
-  lockfile.packages = lockfile.packages.filter(p => p.name !== name);
+  lockfile.packages = lockfile.packages.filter((p) => p.name !== name);
   writeLockfile(dataDir, lockfile);
   return lockfile;
 }
 
-export function getPackageLocations(dataDir: string): { name: string; tasksDir: string; namespace: string }[] {
+export function getPackageLocations(
+  dataDir: string,
+): { name: string; tasksDir: string; namespace: string }[] {
   const lockfile = readLockfile(dataDir);
-  return lockfile.packages.map(p => ({
+  return lockfile.packages.map((p) => ({
     name: p.name,
     tasksDir: p.tasksDir,
     namespace: p.namespace,

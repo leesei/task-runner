@@ -103,7 +103,11 @@ interface RetryInstanceResult {
 }
 
 interface Lifecycle {
-  enqueue(taskId: string, input: unknown, options?: { cwd?: string; userId?: string }): { id: number; createdAt: string; user_id: string | null };
+  enqueue(
+    taskId: string,
+    input: unknown,
+    options?: { cwd?: string; userId?: string },
+  ): { id: number; createdAt: string; user_id: string | null };
   claim(): Claim[];
   claimQueue(queueId: string): Claim[];
   finishRun(token: ClaimToken, outcome: RunOutcome): FinishResult;
@@ -252,13 +256,13 @@ nothing.
 
 Domain errors are `CoreError` from `src/core/errors.ts` with a stable code:
 
-| Code | When |
-| --- | --- |
-| `TASK_NOT_FOUND` | `enqueue` names an unknown task, or `claim`/`retryInstance` finds an instance whose task row is missing |
-| `QUEUE_NOT_FOUND` | `start`, `stop`, `abortQueue`, `clearQueue`, or `claimQueue` names an unknown queue |
-| `CLEAR_REFUSED_RUNNING` | `clearQueue({ all: true })` finds a `RUNNING` instance |
-| `INVALID_TRANSITION` | `retryInstance` names an instance that is not `FAILED` |
-| `INVALID_CONCURRENCY` | `syncQueues` reads a non-positive concurrency |
+| Code                    | When                                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| `TASK_NOT_FOUND`        | `enqueue` names an unknown task, or `claim`/`retryInstance` finds an instance whose task row is missing |
+| `QUEUE_NOT_FOUND`       | `start`, `stop`, `abortQueue`, `clearQueue`, or `claimQueue` names an unknown queue                     |
+| `CLEAR_REFUSED_RUNNING` | `clearQueue({ all: true })` finds a `RUNNING` instance                                                  |
+| `INVALID_TRANSITION`    | `retryInstance` names an instance that is not `FAILED`                                                  |
+| `INVALID_CONCURRENCY`   | `syncQueues` reads a non-positive concurrency                                                           |
 
 A stale or non-running finish is not an error. It returns
 `{ applied: false, ignored: "stale-attempt" | "not-running" }`. The runner's
@@ -379,11 +383,11 @@ discovered (a dev checkout keeps its state and tasks local), otherwise
 SQLite stores task definitions, queues, instances, and control requests. Logs
 stay out of SQLite so large output does not grow the database.
 
-| Table | Purpose |
-| --- | --- |
-| `tasks` | Discovered definitions, including the entrypoint path and schema. |
-| `queues` | One row per task id; state and concurrency. |
-| `instances` | Enqueued runs; state, attempt, input, timings, exit code, log path. |
+| Table              | Purpose                                                             |
+| ------------------ | ------------------------------------------------------------------- |
+| `tasks`            | Discovered definitions, including the entrypoint path and schema.   |
+| `queues`           | One row per task id; state and concurrency.                         |
+| `instances`        | Enqueued runs; state, attempt, input, timings, exit code, log path. |
 | `control_requests` | Durable `abort` and `reload` commands, consumed once by the runner. |
 
 Writes open an immediate transaction so the CLI and daemon cannot both read

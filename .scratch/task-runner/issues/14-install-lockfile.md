@@ -19,7 +19,7 @@
 - [x] Tasks in a package can import shared modules from package root or `lib/`
 
 **Evidence:**
+
 - Implemented/verified in `src/cli/commands/install.ts` (adds package with Bun, locates `tasks/` in installed package, checks namespace collision with `default`, reads/writes lockfile via `addPackage`, calls `core.reload()` and `core.requestReload()` when daemon is live).
 - Lockfile and discovery wiring present in `src/tasks/lockfile.ts` and `src/tasks/discovery.ts`; core loads package locations via `getPackageLocations(dataDir)` and passes to discovery.
 - All tests pass (112 pass, 0 fail).
-

@@ -80,7 +80,9 @@ function parseJson(raw: string): unknown {
   try {
     return JSON.parse(raw);
   } catch (err: any) {
-    throw new UsageError(`Invalid JSON context: ${err?.message ?? "invalid JSON"}`);
+    throw new UsageError(
+      `Invalid JSON context: ${err?.message ?? "invalid JSON"}`,
+    );
   }
 }
 
@@ -198,7 +200,9 @@ function resolveNode(value: unknown, schema: SchemaNode, cwd: string): unknown {
   if (value && typeof value === "object") {
     const properties = schema.properties;
     if (!properties) return value;
-    const out: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+    const out: Record<string, unknown> = {
+      ...(value as Record<string, unknown>),
+    };
     for (const [key, propertySchema] of Object.entries(properties)) {
       if (!(key in out) || !isSchemaNode(propertySchema)) continue;
       out[key] = resolveProperty(out[key], propertySchema, cwd);

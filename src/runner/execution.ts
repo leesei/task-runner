@@ -152,9 +152,7 @@ export async function executeTask(
         return;
       }
       finish(
-        exitCode === 0
-          ? { kind: "success" }
-          : { kind: "failure", exitCode },
+        exitCode === 0 ? { kind: "success" } : { kind: "failure", exitCode },
       );
     },
   };
@@ -198,7 +196,9 @@ export async function executeTask(
 
   try {
     await runInInstanceContext(context, async () => {
-      const module = await import(importSpecifier(claim.entryPoint, claim.attempt));
+      const module = await import(
+        importSpecifier(claim.entryPoint, claim.attempt)
+      );
 
       const taskFn = module.default;
       if (!taskFn || typeof taskFn !== "function") {

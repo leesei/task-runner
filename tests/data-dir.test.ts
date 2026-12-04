@@ -35,7 +35,11 @@ describe("CLI data directory resolution", () => {
     const cwd = join(root, "cwd");
     mkdirSync(cwd, { recursive: true });
 
-    const resolved = resolveCliDataDir({ "data-dir": "custom" }, undefined, cwd);
+    const resolved = resolveCliDataDir(
+      { "data-dir": "custom" },
+      undefined,
+      cwd,
+    );
     expect(resolved.dataDir).toBe(join(cwd, "custom"));
     expect(resolved.projectRoot).toBe(cwd);
   });
@@ -43,7 +47,10 @@ describe("CLI data directory resolution", () => {
   test("TQ_DATA_DIR wins over project detection", () => {
     const project = join(root, "proj");
     mkdirSync(project, { recursive: true });
-    writeFileSync(join(project, "package.json"), JSON.stringify({ name: "proj" }));
+    writeFileSync(
+      join(project, "package.json"),
+      JSON.stringify({ name: "proj" }),
+    );
     process.env.TQ_DATA_DIR = join(root, "env-dir");
 
     const resolved = resolveCliDataDir({}, undefined, project);
@@ -54,7 +61,10 @@ describe("CLI data directory resolution", () => {
   test("detects a project from package.json in the cwd", () => {
     const project = join(root, "proj");
     mkdirSync(project, { recursive: true });
-    writeFileSync(join(project, "package.json"), JSON.stringify({ name: "proj" }));
+    writeFileSync(
+      join(project, "package.json"),
+      JSON.stringify({ name: "proj" }),
+    );
 
     const resolved = resolveCliDataDir({}, undefined, project);
     expect(resolved.dataDir).toBe(join(project, ".task-runner"));

@@ -42,15 +42,15 @@ The sample-task assertions live in `sample-tasks.test.ts` (direct task calls) an
 
 Against `tests/cat/sensitive-input.txt`:
 
-| Line                                                                | Redacted?                         | Notes                                                                                                        |
-| ------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `password=supersecret123`                                           | yes → `password=[REDACTED]`       | label-aware `password=VALUE`                                                                                 |
-| `api_key=AKIA12345678901234567890`                                  | yes → `api_key=[REDACTED]`        | label-aware `api_key=VALUE`, AKIA prefix                                                                     |
-| `GH_TOKEN=ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345`                     | yes → `GH_TOKEN=[REDACTED]`       | label-aware, `ghp_` prefix                                                                                   |
-| `normal line`                                                       | no                                | not sensitive                                                                                                |
-| `Bearer eyJ...` (JWT)                                               | yes → `Bearer [REDACTED]`         | `Bearer`/`Basic` scheme followed by a JWT-shaped value                                                       |
-| `just a long base64ish string Qk9U...`                              | no                                | the embedded token is 35 characters; the base64 heuristic requires 40+                                       |
-| `-----BEGIN RSA PRIVATE KEY-----` … `-----END RSA PRIVATE KEY-----` | begin/end and body redacted       | private-key markers and each long base64 body line are replaced with `[REDACTED]`                            |
+| Line                                                                | Redacted?                   | Notes                                                                             |
+| ------------------------------------------------------------------- | --------------------------- | --------------------------------------------------------------------------------- |
+| `password=supersecret123`                                           | yes → `password=[REDACTED]` | label-aware `password=VALUE`                                                      |
+| `api_key=AKIA12345678901234567890`                                  | yes → `api_key=[REDACTED]`  | label-aware `api_key=VALUE`, AKIA prefix                                          |
+| `GH_TOKEN=ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345`                     | yes → `GH_TOKEN=[REDACTED]` | label-aware, `ghp_` prefix                                                        |
+| `normal line`                                                       | no                          | not sensitive                                                                     |
+| `Bearer eyJ...` (JWT)                                               | yes → `Bearer [REDACTED]`   | `Bearer`/`Basic` scheme followed by a JWT-shaped value                            |
+| `just a long base64ish string Qk9U...`                              | no                          | the embedded token is 35 characters; the base64 heuristic requires 40+            |
+| `-----BEGIN RSA PRIVATE KEY-----` … `-----END RSA PRIVATE KEY-----` | begin/end and body redacted | private-key markers and each long base64 body line are replaced with `[REDACTED]` |
 
 ## Redaction correctness (env)
 

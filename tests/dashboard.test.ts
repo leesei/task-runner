@@ -47,7 +47,9 @@ describe("dashboard", () => {
     expect(html).toContain('method: "DELETE"');
     expect(html).toContain("/api/instances/");
     expect(html).toContain("Delete running task instance");
-    expect(html).not.toContain('inst.state === "SUCCESS" || inst.state === "FAILED"');
+    expect(html).not.toContain(
+      'inst.state === "SUCCESS" || inst.state === "FAILED"',
+    );
   });
 
   test("offers a retry action for FAILED instances only", () => {
@@ -84,8 +86,12 @@ describe("dashboard", () => {
     const html = getDashboardHtml();
 
     expect(html).toContain('const paused = q.state === "STOPPED"');
-    expect(html).toContain('setActionIcon(toggle, paused ? "Resume" : "Pause")');
-    expect(html).toContain('toggleQueue(q.id, current ? current.state !== "STOPPED" : true)');
+    expect(html).toContain(
+      'setActionIcon(toggle, paused ? "Resume" : "Pause")',
+    );
+    expect(html).toContain(
+      'toggleQueue(q.id, current ? current.state !== "STOPPED" : true)',
+    );
     expect(html).toContain('const action = pause ? "stop" : "start"');
     expect(html).toContain("Pause this queue");
     expect(html).toContain("button.action-btn.resume");

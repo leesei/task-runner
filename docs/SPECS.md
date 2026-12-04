@@ -415,19 +415,19 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   offline, moves an `IDLE` queue to `PROCESSING`, and leaves a `STOPPED` queue stopped. Any
   other instance state is rejected with `INVALID_TRANSITION`.
 
-| Command                    | Behavior                                                            |
-| -------------------------- | ------------------------------------------------------------------- |
-| `tq daemon`                | Start the HTTP server, dashboard, and runner loop; queues autostart |
-| `tq add [--id <id>] <task> [context]` | Validate context, enqueue, print id/time/task/context      |
-| `tq start <queue>`         | Begin draining pending instances                                    |
-| `tq stop <queue>`          | Finish running instances, start nothing new                         |
-| `tq abort <queue>`         | Cancel running instances back to PENDING, leave the queue stopped   |
-| `tq retry <instance-id>`   | Requeue a FAILED instance as its next attempt (alias: `requeue`)    |
-| `tq clear [--all] <queue>` | Delete SUCCESS instances (or all finished instances) and their logs |
-| `tq status`                | Print queue state, concurrency, running, and pending counts         |
-| `tq logs <instance-id>`    | Print the merged stdout/stderr log                                  |
-| `tq install <package>`     | Install a task package and record it in the lockfile                |
-| `tq reload`                | Re-read task definitions and apply changes                          |
+| Command                               | Behavior                                                            |
+| ------------------------------------- | ------------------------------------------------------------------- |
+| `tq daemon`                           | Start the HTTP server, dashboard, and runner loop; queues autostart |
+| `tq add [--id <id>] <task> [context]` | Validate context, enqueue, print id/time/task/context               |
+| `tq start <queue>`                    | Begin draining pending instances                                    |
+| `tq stop <queue>`                     | Finish running instances, start nothing new                         |
+| `tq abort <queue>`                    | Cancel running instances back to PENDING, leave the queue stopped   |
+| `tq retry <instance-id>`              | Requeue a FAILED instance as its next attempt (alias: `requeue`)    |
+| `tq clear [--all] <queue>`            | Delete SUCCESS instances (or all finished instances) and their logs |
+| `tq status`                           | Print queue state, concurrency, running, and pending counts         |
+| `tq logs <instance-id>`               | Print the merged stdout/stderr log                                  |
+| `tq install <package>`                | Install a task package and record it in the lockfile                |
+| `tq reload`                           | Re-read task definitions and apply changes                          |
 
 ### D11 — HTTP and event contract
 
@@ -444,26 +444,26 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   precede queue events from the same transaction.
 - REST endpoints (`Bun.serve` serves both the JSON API and the dashboard assets):
 
-| Endpoint                             | Purpose                                                                     |
-| ------------------------------------ | --------------------------------------------------------------------------- |
-| `GET /api/health`                    | Liveness plus daemon pid, port, data directory, and started-at              |
-| `GET /api/queues`                    | List queues with state, concurrency, running and pending counts, and totals |
-| `GET /api/queues/:queueId`           | Queue detail                                                                |
-| `GET /api/queues/:queueId/instances` | Instances for a queue, newest first, with optional state filter             |
-| `POST /api/queues/:queueId/start`    | Start a queue                                                               |
-| `POST /api/queues/:queueId/stop`     | Stop a queue                                                                |
-| `POST /api/queues/:queueId/abort`    | Abort current RUNNING instances and stop the queue                          |
-| `POST /api/queues/:queueId?clear=success` | Delete SUCCESS instances and their logs                                |
-| `POST /api/queues/:queueId?clear=all` | Delete all finished instances and their logs (409 while any RUNNING)      |
-| `GET /api/tasks`                     | Registered task definitions with name, category, concurrency, and schema    |
-| `POST /api/instances`                | Validate context against the task schema; enqueue (`{ task, input, id?, cwd? }`) |
-| `GET /api/instances/:id`             | Instance detail                                                             |
-| `DELETE /api/instances/:id`          | Delete an instance in any state and its log                                 |
-| `POST /api/instances/:id/retry`      | Requeue a FAILED instance as its next attempt                               |
-| `GET /api/instances/:id/log`         | Merged log content (JSONL parsed into ordered records)                      |
-| `GET /api/events`                    | Server-sent events for queue and instance state changes                     |
-| `GET /api/instances/:id/log/stream`  | Server-sent events: replay the log from the start, then follow              |
-| `POST /api/reload`                   | Reload task definitions                                                     |
+| Endpoint                                  | Purpose                                                                          |
+| ----------------------------------------- | -------------------------------------------------------------------------------- |
+| `GET /api/health`                         | Liveness plus daemon pid, port, data directory, and started-at                   |
+| `GET /api/queues`                         | List queues with state, concurrency, running and pending counts, and totals      |
+| `GET /api/queues/:queueId`                | Queue detail                                                                     |
+| `GET /api/queues/:queueId/instances`      | Instances for a queue, newest first, with optional state filter                  |
+| `POST /api/queues/:queueId/start`         | Start a queue                                                                    |
+| `POST /api/queues/:queueId/stop`          | Stop a queue                                                                     |
+| `POST /api/queues/:queueId/abort`         | Abort current RUNNING instances and stop the queue                               |
+| `POST /api/queues/:queueId?clear=success` | Delete SUCCESS instances and their logs                                          |
+| `POST /api/queues/:queueId?clear=all`     | Delete all finished instances and their logs (409 while any RUNNING)             |
+| `GET /api/tasks`                          | Registered task definitions with name, category, concurrency, and schema         |
+| `POST /api/instances`                     | Validate context against the task schema; enqueue (`{ task, input, id?, cwd? }`) |
+| `GET /api/instances/:id`                  | Instance detail                                                                  |
+| `DELETE /api/instances/:id`               | Delete an instance in any state and its log                                      |
+| `POST /api/instances/:id/retry`           | Requeue a FAILED instance as its next attempt                                    |
+| `GET /api/instances/:id/log`              | Merged log content (JSONL parsed into ordered records)                           |
+| `GET /api/events`                         | Server-sent events for queue and instance state changes                          |
+| `GET /api/instances/:id/log/stream`       | Server-sent events: replay the log from the start, then follow                   |
+| `POST /api/reload`                        | Reload task definitions                                                          |
 
 - `POST /api/instances` returns 400 `INPUT_SCHEMA_VIOLATION` with `{ code, message, issues }`
   when the context does not match the task schema, and creates no instance. Unknown tasks

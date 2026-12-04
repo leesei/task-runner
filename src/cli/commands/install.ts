@@ -6,7 +6,11 @@
  * HTTP API.
  */
 
-import { addPackage, getLockfilePath, readLockfile } from "../../tasks/lockfile.ts";
+import {
+  addPackage,
+  getLockfilePath,
+  readLockfile,
+} from "../../tasks/lockfile.ts";
 import { bootstrapDataDir, resolveDataDir } from "../../db/database.ts";
 import { openCliCore } from "../core.ts";
 
@@ -103,7 +107,9 @@ export async function commandInstall(
   console.log(`Lockfile: ${lockfilePath}`);
 
   if (!daemonRunning) {
-    console.log("No daemon running; tasks will be available when the daemon starts");
+    console.log(
+      "No daemon running; tasks will be available when the daemon starts",
+    );
     return 0;
   }
 

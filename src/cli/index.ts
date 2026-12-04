@@ -138,7 +138,12 @@ export async function main(args: string[]): Promise<number> {
     case "status":
       return await commandStatus(dataDir, parsed.flags, projectRoot);
     case "config":
-      return await commandConfig(dataDir, daemonPort, parsed.flags, projectRoot);
+      return await commandConfig(
+        dataDir,
+        daemonPort,
+        parsed.flags,
+        projectRoot,
+      );
     case "logs":
       return await commandLogs(
         dataDir,

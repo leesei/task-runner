@@ -63,8 +63,17 @@ describe("Seam A: additional cases", () => {
     harness.lifecycle.recoverOnBoot();
     installConsoleInterception();
 
-    api = createApi({ core: harness.core, events: harness.events, dataDir, cwd: projectDir });
-    runner = createRunner({ db, lifecycle: harness.lifecycle, pollIntervalMs: 5 });
+    api = createApi({
+      core: harness.core,
+      events: harness.events,
+      dataDir,
+      cwd: projectDir,
+    });
+    runner = createRunner({
+      db,
+      lifecycle: harness.lifecycle,
+      pollIntervalMs: 5,
+    });
 
     server = Bun.serve({ port: 0, fetch: api });
     baseUrl = `http://localhost:${server.port}`;

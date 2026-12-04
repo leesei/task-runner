@@ -14,7 +14,11 @@ function makeTempDir() {
   return mkdtempSync(join(tmpdir(), "tq-discovery-test-"));
 }
 
-function writeTask(root: string, folder: string, settings: Record<string, unknown>) {
+function writeTask(
+  root: string,
+  folder: string,
+  settings: Record<string, unknown>,
+) {
   const taskDir = join(root, folder);
   mkdirSync(taskDir, { recursive: true });
   writeFileSync(join(taskDir, "settings.json"), JSON.stringify(settings));
@@ -70,7 +74,10 @@ describe("Seam A: discovery namespacing and precedence", () => {
     });
 
     const { tasks } = discoverAllTasks(project, db, []);
-    expect(tasks.map((t) => t.id).sort()).toEqual(["default:plain", "tools:plain"]);
+    expect(tasks.map((t) => t.id).sort()).toEqual([
+      "default:plain",
+      "tools:plain",
+    ]);
   });
 
   test("data directory tasks win over package tasks with the same id and warn", () => {
@@ -81,7 +88,10 @@ describe("Seam A: discovery namespacing and precedence", () => {
       id: "shared",
       name: "Data directory shared",
     });
-    writeTask(join(pkg, "tasks"), "shared", { id: "shared", name: "Package shared" });
+    writeTask(join(pkg, "tasks"), "shared", {
+      id: "shared",
+      name: "Package shared",
+    });
 
     const { tasks, warnings } = discoverAllTasks(project, db, [
       { name: "pkg", tasksDir: join(pkg, "tasks"), namespace: "acme" },
@@ -96,7 +106,10 @@ describe("Seam A: discovery namespacing and precedence", () => {
   test("package tasks are registered under their declared namespace", () => {
     const project = temp();
     const pkg = temp();
-    writeTask(join(pkg, "tasks"), "convert", { id: "convert", name: "Convert" });
+    writeTask(join(pkg, "tasks"), "convert", {
+      id: "convert",
+      name: "Convert",
+    });
 
     const { tasks } = discoverAllTasks(project, db, [
       { name: "pkg", tasksDir: join(pkg, "tasks"), namespace: "acme" },

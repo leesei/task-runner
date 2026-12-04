@@ -2,7 +2,11 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
-    "filepath": { "type": "string", "description": "Path to the media file", "format": "path" }
+    "filepath": {
+      "type": "string",
+      "description": "Path to the media file",
+      "format": "path"
+    }
   },
   "required": ["filepath"]
 }

@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -15,12 +21,20 @@ import {
   getPendingControlRequests,
   insertControlRequest,
   insertTask,
-} from "../src/db/queries.ts";import { readLogFile } from "../src/db/logs.ts";
-import { createLifecycle, type Claim, type Lifecycle } from "../src/core/lifecycle.ts";
+} from "../src/db/queries.ts";
+import { readLogFile } from "../src/db/logs.ts";
+import {
+  createLifecycle,
+  type Claim,
+  type Lifecycle,
+} from "../src/core/lifecycle.ts";
 import { createCore, type Core } from "../src/core/service.ts";
 import { createEventBus } from "../src/core/events.ts";
 import { createRunner } from "../src/runner/runner.ts";
-import { executeTask, installConsoleInterception } from "../src/runner/execution.ts";
+import {
+  executeTask,
+  installConsoleInterception,
+} from "../src/runner/execution.ts";
 import { loadAllTasks } from "../src/tasks/discovery.ts";
 
 const tempDirs: string[] = [];
@@ -90,7 +104,9 @@ async function waitFor(
 
 function logText(logPath: string | null): string {
   if (!logPath) return "";
-  return readLogFile(logPath).map((record) => record.text).join("\n");
+  return readLogFile(logPath)
+    .map((record) => record.text)
+    .join("\n");
 }
 
 describe("execution: fence, timeout, and append-only logs", () => {
@@ -151,7 +167,9 @@ describe("execution: fence, timeout, and append-only logs", () => {
       () => firstController.abort(),
     );
 
-    await waitFor(() => logText(getInstance(db, id)!.log_path).includes("attempt-started"));
+    await waitFor(() =>
+      logText(getInstance(db, id)!.log_path).includes("attempt-started"),
+    );
     lifecycle.abortQueue("default:slow");
     firstController.abort();
     await firstRun;
@@ -162,7 +180,12 @@ describe("execution: fence, timeout, and append-only logs", () => {
     lifecycle.start("default:slow");
     const [second] = lifecycle.claim();
     expect(second!.attempt).toBe(2);
-    await executeTask(second!, lifecycle, new AbortController().signal, () => {});
+    await executeTask(
+      second!,
+      lifecycle,
+      new AbortController().signal,
+      () => {},
+    );
 
     expect(getInstance(db, id)!.state).toBe("SUCCESS");
     const text = logText(getInstance(db, id)!.log_path);
@@ -186,7 +209,9 @@ describe("execution: fence, timeout, and append-only logs", () => {
     const { id } = lifecycle.enqueue("default:timeout", {});
     const [claim] = lifecycle.claim();
     const controller = new AbortController();
-    await executeTask(claim!, lifecycle, controller.signal, () => controller.abort());
+    await executeTask(claim!, lifecycle, controller.signal, () =>
+      controller.abort(),
+    );
 
     const instance = getInstance(db, id)!;
     expect(instance.state).toBe("FAILED");
@@ -214,7 +239,12 @@ describe("execution: fence, timeout, and append-only logs", () => {
     try {
       const { id } = lifecycle.enqueue("default:late-throw", {});
       const [claim] = lifecycle.claim();
-      await executeTask(claim!, lifecycle, new AbortController().signal, () => {});
+      await executeTask(
+        claim!,
+        lifecycle,
+        new AbortController().signal,
+        () => {},
+      );
       expect(getInstance(db, id)!.state).toBe("SUCCESS");
     } finally {
       console.warn = originalWarn;
@@ -262,7 +292,12 @@ describe("execution: fence, timeout, and append-only logs", () => {
     lifecycle.start("default:stale");
     const [second] = lifecycle.claim();
     expect(second!.attempt).toBe(2);
-    await executeTask(second!, lifecycle, new AbortController().signal, () => {});
+    await executeTask(
+      second!,
+      lifecycle,
+      new AbortController().signal,
+      () => {},
+    );
 
     await firstRun;
     const instance = getInstance(db, id)!;
@@ -323,7 +358,9 @@ describe("runner: control requests, grace, and reload", () => {
 
     await runner.runOnce();
     expect(runner.activeControllerKeys()).toEqual([`${id}:1`]);
-    await waitFor(() => logText(getInstance(db, id)!.log_path).includes("started"));
+    await waitFor(() =>
+      logText(getInstance(db, id)!.log_path).includes("started"),
+    );
 
     const abortPromise = core.abort("default:cooperative");
     const pending = getPendingControlRequests(db, "abort");
@@ -343,7 +380,9 @@ describe("runner: control requests, grace, and reload", () => {
     await runner.runOnce();
     await waitFor(() => getInstance(db, id)!.state === "SUCCESS");
     expect(getInstance(db, id)!.attempt).toBe(2);
-    expect(logText(getInstance(db, id)!.log_path).match(/started/g)).toHaveLength(2);
+    expect(
+      logText(getInstance(db, id)!.log_path).match(/started/g),
+    ).toHaveLength(2);
   });
 
   test("abort grace is bounded when a task ignores the signal", async () => {

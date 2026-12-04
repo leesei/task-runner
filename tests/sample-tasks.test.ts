@@ -1,5 +1,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import catTask from "../tasks/cat/index.ts";
@@ -63,7 +69,11 @@ async function runTask(task: TaskFn, input: unknown, cwd = process.cwd()) {
     console.error = originalError;
   }
 
-  return { exitCode: exitCode ?? 0, stdout: stdout.join("\n"), stderr: stderr.join("\n") };
+  return {
+    exitCode: exitCode ?? 0,
+    stdout: stdout.join("\n"),
+    stderr: stderr.join("\n"),
+  };
 }
 
 afterAll(() => {
@@ -76,11 +86,18 @@ describe("sample task definitions", () => {
   for (const name of Object.keys(TASKS)) {
     test(`${name} has the task folder contract`, () => {
       const dir = join(process.cwd(), "tasks", name);
-      for (const file of ["index.ts", "README.md", "settings.json", "schema.json"]) {
+      for (const file of [
+        "index.ts",
+        "README.md",
+        "settings.json",
+        "schema.json",
+      ]) {
         expect(existsSync(join(dir, file))).toBe(true);
       }
 
-      const settings = JSON.parse(readFileSync(join(dir, "settings.json"), "utf-8"));
+      const settings = JSON.parse(
+        readFileSync(join(dir, "settings.json"), "utf-8"),
+      );
       expect(settings.namespace).toBe("default");
       expect(settings.id).toBe(name);
       expect(typeof settings.name).toBe("string");
@@ -98,7 +115,10 @@ describe("sample task definitions", () => {
   for (const name of FILE_TASKS) {
     test(`${name} schema marks its filepath as a path`, () => {
       const schema = JSON.parse(
-        readFileSync(join(process.cwd(), "tasks", name, "schema.json"), "utf-8"),
+        readFileSync(
+          join(process.cwd(), "tasks", name, "schema.json"),
+          "utf-8",
+        ),
       );
       expect(schema.type).toBe("object");
       expect(schema.properties.filepath.type).toBe("string");
@@ -113,7 +133,10 @@ describe("sample task definitions", () => {
 
   test("reencode schema requires both paths and a video bitrate", () => {
     const schema = JSON.parse(
-      readFileSync(join(process.cwd(), "tasks", "reencode", "schema.json"), "utf-8"),
+      readFileSync(
+        join(process.cwd(), "tasks", "reencode", "schema.json"),
+        "utf-8",
+      ),
     );
     expect(schema.type).toBe("object");
     expect(schema.required).toEqual(
@@ -147,7 +170,9 @@ describe("ls", () => {
     expect(ok.exitCode).toBe(0);
     expect(ok.stdout).toContain("hello.txt");
 
-    const missing = await runTask(TASKS.ls!, { filepath: join(dir, "does-not-exist") });
+    const missing = await runTask(TASKS.ls!, {
+      filepath: join(dir, "does-not-exist"),
+    });
     expect(missing.exitCode).not.toBe(0);
     expect(missing.stderr.toLowerCase()).toContain("no such file");
   });
@@ -205,13 +230,19 @@ describe("env", () => {
     process.env.TQ_TEST_API_KEY = "supersecret123";
     process.env.TQ_TEST_NORMAL = "visible";
     try {
-      const values = await runTask(TASKS.env!, { filter: "TQ_TEST_", values: true });
+      const values = await runTask(TASKS.env!, {
+        filter: "TQ_TEST_",
+        values: true,
+      });
       expect(values.exitCode).toBe(0);
       expect(values.stdout).toContain("TQ_TEST_API_KEY=[REDACTED]");
       expect(values.stdout).toContain("TQ_TEST_NORMAL=visible");
       expect(values.stdout).not.toContain("supersecret123");
 
-      const names = await runTask(TASKS.env!, { filter: "TQ_TEST_", values: false });
+      const names = await runTask(TASKS.env!, {
+        filter: "TQ_TEST_",
+        values: false,
+      });
       expect(names.exitCode).toBe(0);
       expect(names.stdout).toContain("TQ_TEST_API_KEY");
       expect(names.stdout).toContain("TQ_TEST_NORMAL");
@@ -277,10 +308,13 @@ describe("minfo", () => {
     expect(stderr).toContain("not found");
   });
 
-  test.skipIf(!Bun.which("mediainfo"))("exits 0 for a readable media file", async () => {
-    const result = await runTask(TASKS.minfo!, {
-      filepath: join(process.cwd(), "tests/1/1.mp4"),
-    });
-    expect(result.exitCode).toBe(0);
-  });
+  test.skipIf(!Bun.which("mediainfo"))(
+    "exits 0 for a readable media file",
+    async () => {
+      const result = await runTask(TASKS.minfo!, {
+        filepath: join(process.cwd(), "tests/1/1.mp4"),
+      });
+      expect(result.exitCode).toBe(0);
+    },
+  );
 });

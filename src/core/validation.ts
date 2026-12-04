@@ -55,7 +55,10 @@ function compile(schemaJson: string, schema: object): ValidateFunction | null {
 function pointerFor(error: ErrorObject): string {
   const base = error.instancePath;
   const params = error.params as Record<string, unknown>;
-  if (error.keyword === "required" && typeof params.missingProperty === "string") {
+  if (
+    error.keyword === "required" &&
+    typeof params.missingProperty === "string"
+  ) {
     return `${base}/${params.missingProperty}` || `/${params.missingProperty}`;
   }
   if (
@@ -153,7 +156,11 @@ export function parseSchema(schemaJson: string | null): object | null {
   if (schemaJson === null) return null;
   try {
     const schema = JSON.parse(schemaJson);
-    if (typeof schema === "object" && schema !== null && !Array.isArray(schema)) {
+    if (
+      typeof schema === "object" &&
+      schema !== null &&
+      !Array.isArray(schema)
+    ) {
       return schema as object;
     }
     return null;

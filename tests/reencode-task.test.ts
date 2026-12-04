@@ -167,9 +167,9 @@ describe("resolveReencodeParams", () => {
   test("accepts an even height and rejects odd or non-positive heights", () => {
     const base = { input: "in.mp4", output: "out.mp4", vbitrate: 850 };
 
-    expect(resolveReencodeParams({ ...base, height: 720 }, "/work").height).toBe(
-      720,
-    );
+    expect(
+      resolveReencodeParams({ ...base, height: 720 }, "/work").height,
+    ).toBe(720);
     expect(() =>
       resolveReencodeParams({ ...base, height: 721 }, "/work"),
     ).toThrow(/even/);
@@ -405,7 +405,9 @@ describe("encode", () => {
 
     await expect(
       encode(
-        makeParams(fixture, { output: join(fixture.dir, "missing", "out.mp4") }),
+        makeParams(fixture, {
+          output: join(fixture.dir, "missing", "out.mp4"),
+        }),
         { path: binDir, cwd: fixture.dir },
       ),
     ).rejects.toThrow(/output directory does not exist/);
@@ -468,10 +470,10 @@ describe("encode", () => {
     ).rejects.toThrow(/already exists/);
     expect(readFileSync(fixture.output, "utf-8")).toBe("old");
 
-    const code = await encode(
-      makeParams(fixture, { overwrite: true }),
-      { path: binDir, cwd: fixture.dir },
-    );
+    const code = await encode(makeParams(fixture, { overwrite: true }), {
+      path: binDir,
+      cwd: fixture.dir,
+    });
     expect(code).toBe(0);
     expect(readFileSync(fixture.output, "utf-8")).toBe("input");
   });

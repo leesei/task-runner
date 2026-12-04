@@ -69,7 +69,11 @@ beforeAll(() => {
   harness.lifecycle.recoverOnBoot();
   installConsoleInterception();
 
-  runner = createRunner({ db, lifecycle: harness.lifecycle, pollIntervalMs: 5 });
+  runner = createRunner({
+    db,
+    lifecycle: harness.lifecycle,
+    pollIntervalMs: 5,
+  });
 });
 
 afterAll(() => {
@@ -96,12 +100,16 @@ describe("sample tasks through the runner contract", () => {
       }),
       env: enqueue("default:env", { filter: "TQ_SAMPLE_", values: true }),
       minfo: Bun.which("mediainfo")
-        ? enqueue("default:minfo", { filepath: join(projectDir, "tests/1/1.mp4") })
+        ? enqueue("default:minfo", {
+            filepath: join(projectDir, "tests/1/1.mp4"),
+          })
         : null,
     };
 
     try {
-      const checkedIds = Object.values(ids).filter((id): id is number => id !== null);
+      const checkedIds = Object.values(ids).filter(
+        (id): id is number => id !== null,
+      );
       await runToCompletion(checkedIds);
 
       expect(getInstance(db, ids.ls)?.state).toBe("SUCCESS");

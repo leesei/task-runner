@@ -121,8 +121,13 @@ export async function commandConfig(
   try {
     cli = openCliCore(dataDir, { projectRoot });
   } catch (err: any) {
-    if (err.message.includes("unable to open") || err.message.includes("no such file")) {
-      console.log("No tasks registered. Run `tq daemon` or `tq reload` to discover tasks.");
+    if (
+      err.message.includes("unable to open") ||
+      err.message.includes("no such file")
+    ) {
+      console.log(
+        "No tasks registered. Run `tq daemon` or `tq reload` to discover tasks.",
+      );
       return 0;
     }
     console.error(`Error opening database: ${err.message}`);

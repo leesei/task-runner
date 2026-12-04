@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
@@ -245,12 +252,15 @@ describe("Seam B: CLI subprocess", () => {
       "README.md": "# pathy",
     });
     // JSON
-    let proc = Bun.spawn([TQ_BIN, "add", "default:pathy", '{"filepath":"a.txt"}'], {
-      cwd: projectDir,
-      env: { ...process.env, TQ_DATA_DIR: dataDir },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    let proc = Bun.spawn(
+      [TQ_BIN, "add", "default:pathy", '{"filepath":"a.txt"}'],
+      {
+        cwd: projectDir,
+        env: { ...process.env, TQ_DATA_DIR: dataDir },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
     await proc.exited;
     expect(proc.exitCode).toBe(0);
 
@@ -481,7 +491,7 @@ describe("Seam B: CLI subprocess", () => {
       "index.ts": `export default async function(ctx){ ctx.done(0); }`,
       "README.md": "# jsony",
     });
-    const proc = Bun.spawn([TQ_BIN, "add", "default:jsony", '{bad json'], {
+    const proc = Bun.spawn([TQ_BIN, "add", "default:jsony", "{bad json"], {
       cwd: projectDir,
       env: { ...process.env, TQ_DATA_DIR: dataDir },
       stdout: "pipe",
@@ -595,7 +605,11 @@ export default async function(ctx: any) {
         stderr: "pipe",
       });
 
-    let proc = run(["add", "default:pickup", JSON.stringify({ marker: pickupMarker })]);
+    let proc = run([
+      "add",
+      "default:pickup",
+      JSON.stringify({ marker: pickupMarker }),
+    ]);
     let stdout = await new Response(proc.stdout).text();
     let stderr = proc.stderr ? await new Response(proc.stderr).text() : "";
     await proc.exited;
@@ -695,11 +709,7 @@ export default async function(ctx: any) {
         stderr: "pipe",
       });
 
-    let proc = run([
-      "add",
-      "default:flaky",
-      JSON.stringify({ marker }),
-    ]);
+    let proc = run(["add", "default:flaky", JSON.stringify({ marker })]);
     let stdout = await new Response(proc.stdout).text();
     await proc.exited;
     expect(proc.exitCode).toBe(0);
@@ -731,7 +741,9 @@ export default async function(ctx: any) {
           }
           await Bun.sleep(50);
         }
-        throw new Error(`timed out waiting for instance ${instanceId} ${state}`);
+        throw new Error(
+          `timed out waiting for instance ${instanceId} ${state}`,
+        );
       };
 
       await waitForState("FAILED");

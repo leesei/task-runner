@@ -12,7 +12,7 @@ tq add default:sha256 '{"filepath":"fixture/1/1.srt"}'
 ## Input
 
 | Field    | Type   | Required | Description              |
-|----------|--------|----------|--------------------------|
+| -------- | ------ | -------- | ------------------------ |
 | filepath | string | yes      | Path to the file to hash |
 
 ## Settings

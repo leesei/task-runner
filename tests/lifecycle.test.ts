@@ -10,7 +10,12 @@ import {
   resolveDataDir,
   type DB,
 } from "../src/db/database.ts";
-import { getInstance, getQueue, insertControlRequest, insertTask } from "../src/db/queries.ts";
+import {
+  getInstance,
+  getQueue,
+  insertControlRequest,
+  insertTask,
+} from "../src/db/queries.ts";
 import { Database } from "bun:sqlite";
 import { createLifecycle, type Lifecycle } from "../src/core/lifecycle.ts";
 import { CoreError } from "../src/core/errors.ts";
@@ -97,7 +102,11 @@ describe("lifecycle: enqueue, claim, finish", () => {
 
     expect(sink.events).toEqual([
       { type: "instanceStateChanged", instanceId: id, state: "PENDING" },
-      { type: "queueStateChanged", queueId: "default:echo", state: "PROCESSING" },
+      {
+        type: "queueStateChanged",
+        queueId: "default:echo",
+        state: "PROCESSING",
+      },
     ]);
   });
 
@@ -130,7 +139,10 @@ describe("lifecycle: enqueue, claim, finish", () => {
     const third = lifecycle.enqueue("default:echo", { seq: 3 });
 
     const claims = lifecycle.claim();
-    expect(claims.map((claim) => claim.instanceId)).toEqual([first.id, second.id]);
+    expect(claims.map((claim) => claim.instanceId)).toEqual([
+      first.id,
+      second.id,
+    ]);
     expect(claims.map((claim) => claim.attempt)).toEqual([1, 1]);
 
     for (const claim of claims) {
@@ -318,7 +330,11 @@ describe("lifecycle: enqueue, claim, finish", () => {
     // Instance event precedes the queue event.
     expect(sink.events).toEqual([
       { type: "instanceStateChanged", instanceId: id, state: "PENDING" },
-      { type: "queueStateChanged", queueId: "default:echo", state: "PROCESSING" },
+      {
+        type: "queueStateChanged",
+        queueId: "default:echo",
+        state: "PROCESSING",
+      },
     ]);
   });
 
@@ -398,7 +414,11 @@ describe("lifecycle: enqueue, claim, finish", () => {
     expect(getQueue(db, "default:echo")!.state).toBe("PROCESSING");
     expect(sink.events).toEqual([
       { type: "instanceStateChanged", instanceId: failed.id, state: "PENDING" },
-      { type: "queueStateChanged", queueId: "default:echo", state: "PROCESSING" },
+      {
+        type: "queueStateChanged",
+        queueId: "default:echo",
+        state: "PROCESSING",
+      },
     ]);
   });
 
@@ -626,9 +646,9 @@ describe("schema migration", () => {
     legacy.close();
 
     const db = openDatabase(dbPath);
-    const columns = db
-      .query("PRAGMA table_info(instances)")
-      .all() as Array<{ name: string }>;
+    const columns = db.query("PRAGMA table_info(instances)").all() as Array<{
+      name: string;
+    }>;
     expect(columns.some((column) => column.name === "user_id")).toBe(true);
 
     db.run("INSERT INTO instances (task_id, input, user_id) VALUES (?, ?, ?)", [
@@ -637,11 +657,10 @@ describe("schema migration", () => {
       "legacy-1",
     ]);
     expect(() =>
-      db.run("INSERT INTO instances (task_id, input, user_id) VALUES (?, ?, ?)", [
-        "default:echo",
-        "{}",
-        "legacy-1",
-      ]),
+      db.run(
+        "INSERT INTO instances (task_id, input, user_id) VALUES (?, ?, ?)",
+        ["default:echo", "{}", "legacy-1"],
+      ),
     ).toThrow();
 
     // Instances without a caller-supplied id are not constrained.
