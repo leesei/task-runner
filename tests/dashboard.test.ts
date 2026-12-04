@@ -142,7 +142,8 @@ describe("dashboard", () => {
     expect(html).toContain("logPanel.scrollTop += 40");
     expect(html).toContain("activate(next)");
     expect(html).toContain("queueInstancesRequest");
-    expect(html).toContain('id="log-panel" tabindex="0"');
+    expect(html).toContain('id="log-panel"');
+    expect(html).toMatch(/id="log-panel"[^>]*tabindex="0"/);
     expect(html).toContain('class="hotkey"');
   });
 
