@@ -153,7 +153,7 @@ describe("Seam B: CLI subprocess", () => {
 
   test("tq add with no daemon enqueues to SQLite", async () => {
     // Create a task in projectDir
-    writeTask(projectDir, "echo", {
+    writeTask(dataDir, "echo", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "echo",
@@ -229,7 +229,7 @@ describe("Seam B: CLI subprocess", () => {
 
   test("tq add supports escaped JSON, @file, name=value, and name:=value", async () => {
     // task with schema
-    writeTask(projectDir, "pathy", {
+    writeTask(dataDir, "pathy", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "pathy",
@@ -288,7 +288,7 @@ describe("Seam B: CLI subprocess", () => {
   });
 
   test("relative path fields resolve against invocation directory; absolute paths unchanged", async () => {
-    writeTask(projectDir, "pfile", {
+    writeTask(dataDir, "pfile", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "pfile",
@@ -318,7 +318,7 @@ describe("Seam B: CLI subprocess", () => {
   });
 
   test("-v/--verbose writes diagnostics to stderr without changing stdout output", async () => {
-    writeTask(projectDir, "verb", {
+    writeTask(dataDir, "verb", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "verb",
@@ -343,7 +343,7 @@ describe("Seam B: CLI subprocess", () => {
   });
 
   test("schema violations print field issues and exit 2", async () => {
-    writeTask(projectDir, "bad", {
+    writeTask(dataDir, "bad", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "bad",
@@ -388,7 +388,7 @@ describe("Seam B: CLI subprocess", () => {
   });
 
   test("tq add prints the normalized context after schema defaults", async () => {
-    writeTask(projectDir, "defaulted", {
+    writeTask(dataDir, "defaulted", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "defaulted",
@@ -415,7 +415,7 @@ describe("Seam B: CLI subprocess", () => {
   });
 
   test("tq status surfaces discovery warnings", async () => {
-    writeTask(projectDir, "broken", {
+    writeTask(dataDir, "broken", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "broken",
@@ -438,7 +438,7 @@ describe("Seam B: CLI subprocess", () => {
 
   test("tq logs <instance-id> prints merged log", async () => {
     // enqueue a task first
-    writeTask(projectDir, "logtest", {
+    writeTask(dataDir, "logtest", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "logtest",
@@ -472,7 +472,7 @@ describe("Seam B: CLI subprocess", () => {
   });
 
   test("invalid input (malformed JSON) returns exit code 2", async () => {
-    writeTask(projectDir, "jsony", {
+    writeTask(dataDir, "jsony", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "jsony",
@@ -551,7 +551,7 @@ describe("Seam B: CLI subprocess", () => {
     const pickupMarker = join(liveProject, "pickup.marker");
     const liveMarker = join(liveProject, "live.marker");
 
-    writeTask(liveProject, "pickup", {
+    writeTask(liveData, "pickup", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "pickup",
@@ -567,7 +567,7 @@ export default async function(ctx: any) {
       "README.md": "# pickup",
     });
 
-    writeTask(liveProject, "live", {
+    writeTask(liveData, "live", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "live",
@@ -656,6 +656,120 @@ export default async function(ctx: any) {
     }
   });
 
+  test("tq retry requeues a FAILED instance and appends its next attempt log", async () => {
+    const liveData = makeTempDir();
+    const liveProject = makeTempDir();
+    const marker = join(liveProject, "retry.marker");
+
+    writeTask(liveData, "flaky", {
+      "settings.json": JSON.stringify({
+        namespace: "default",
+        id: "flaky",
+        name: "Flaky",
+        concurrency: 1,
+      }),
+      "index.ts": `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+export default async function(ctx: any) {
+  const marker = ctx.input.marker;
+  if (!existsSync(marker)) {
+    writeFileSync(marker, "first");
+    console.log("attempt-one");
+    ctx.done(1);
+    return;
+  }
+  if (readFileSync(marker, "utf-8") === "first") {
+    writeFileSync(marker, "second");
+    console.log("attempt-two");
+    ctx.done(0);
+  }
+}`,
+      "README.md": "# flaky",
+    });
+
+    const env = { ...process.env, TQ_DATA_DIR: liveData };
+    const run = (args: string[]) =>
+      Bun.spawn([TQ_BIN, ...args], {
+        cwd: liveProject,
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+
+    let proc = run([
+      "add",
+      "default:flaky",
+      JSON.stringify({ marker }),
+    ]);
+    let stdout = await new Response(proc.stdout).text();
+    await proc.exited;
+    expect(proc.exitCode).toBe(0);
+    const instanceId = stdout.match(/Enqueued instance (\d+)/)?.[1];
+    expect(instanceId).toBeTruthy();
+
+    const daemon = Bun.spawn([TQ_BIN, "daemon", "--port", "0"], {
+      cwd: liveProject,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+
+    try {
+      expect(await waitForFile(join(liveData, "daemon.json"))).toBe(true);
+      const descriptor = JSON.parse(
+        readFileSync(join(liveData, "daemon.json"), "utf-8"),
+      ) as { port: number };
+
+      const waitForState = async (state: string): Promise<void> => {
+        const deadline = Date.now() + 10_000;
+        while (Date.now() < deadline) {
+          const res = await fetch(
+            `http://localhost:${descriptor.port}/api/instances/${instanceId}`,
+          );
+          if (res.ok) {
+            const body = (await res.json()) as { state?: string };
+            if (body.state === state) return;
+          }
+          await Bun.sleep(50);
+        }
+        throw new Error(`timed out waiting for instance ${instanceId} ${state}`);
+      };
+
+      await waitForState("FAILED");
+      expect(readFileSync(marker, "utf-8")).toBe("first");
+
+      proc = run(["retry", instanceId!]);
+      stdout = await new Response(proc.stdout).text();
+      let stderr = proc.stderr ? await new Response(proc.stderr).text() : "";
+      await proc.exited;
+      expect(proc.exitCode).toBe(0);
+      expect(stdout).toContain(`Instance ${instanceId} requeued for retry`);
+      expect(stdout).toContain("attempt 2");
+      expect(stderr).toBe("");
+
+      await waitForState("SUCCESS");
+      expect(readFileSync(marker, "utf-8")).toBe("second");
+
+      proc = run(["logs", instanceId!]);
+      stdout = await new Response(proc.stdout).text();
+      await proc.exited;
+      expect(proc.exitCode).toBe(0);
+      expect(stdout).toContain("attempt-one");
+      expect(stdout).toContain("attempt-two");
+
+      proc = run(["retry", instanceId!]);
+      stdout = await new Response(proc.stdout).text();
+      stderr = proc.stderr ? await new Response(proc.stderr).text() : "";
+      await proc.exited;
+      expect(proc.exitCode).toBe(2);
+      expect(stderr).toContain("Only FAILED instances can be retried");
+    } finally {
+      daemon.kill("SIGTERM");
+      await daemon.exited.catch(() => {});
+      rmSync(liveData, { recursive: true, force: true });
+      rmSync(liveProject, { recursive: true, force: true });
+    }
+  });
+
   test("tq add records the invocation directory and the daemon runs there", async () => {
     const liveData = makeTempDir();
     const liveProject = makeTempDir();
@@ -663,7 +777,7 @@ export default async function(ctx: any) {
     mkdirSync(nested, { recursive: true });
     const marker = join(liveProject, "cwd.marker");
 
-    writeTask(liveProject, "where", {
+    writeTask(liveData, "where", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "where",

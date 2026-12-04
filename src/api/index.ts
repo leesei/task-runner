@@ -258,6 +258,22 @@ export function createApi(h: ApiHandlers) {
     }
   }
 
+  function handleRetryInstance(instanceId: number): Response {
+    try {
+      const result = core.retryInstance(instanceId);
+      return json({
+        success: true,
+        instanceId,
+        queueId: result.queueId,
+        attempt: result.attempt,
+        state: "PENDING",
+        queueState: result.queueState,
+      });
+    } catch (err) {
+      return coreErrorResponse(err);
+    }
+  }
+
   function handleDeleteInstance(instanceId: number): Response {
     try {
       const result = core.deleteInstance(instanceId);
@@ -360,6 +376,12 @@ export function createApi(h: ApiHandlers) {
           if (req.method === "GET") return handleInstanceDetail(instanceId);
           if (req.method === "DELETE") return handleDeleteInstance(instanceId);
           return jsonError("METHOD_NOT_ALLOWED", "Only GET and DELETE allowed", 405);
+        }
+
+        if (subPath === "/retry") {
+          return req.method === "POST"
+            ? handleRetryInstance(instanceId)
+            : jsonError("METHOD_NOT_ALLOWED", "Only POST allowed", 405);
         }
 
         if (subPath === "/log") {

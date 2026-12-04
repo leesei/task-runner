@@ -50,6 +50,20 @@ describe("dashboard", () => {
     expect(html).not.toContain('inst.state === "SUCCESS" || inst.state === "FAILED"');
   });
 
+  test("offers a retry action for FAILED instances only", () => {
+    const html = getDashboardHtml();
+
+    expect(html).toContain("retry-btn");
+    expect(html).toContain('Retry: "\\u21BB\\uFE0E"');
+    expect(html).toContain('setActionIcon(retry, "Retry")');
+    expect(html).toContain("Retry failed task instance");
+    expect(html).toContain("/api/instances/${instanceId}/retry");
+    expect(html).toContain('method: "POST"');
+    expect(html).toContain('retry.hidden = inst.state !== "FAILED"');
+    expect(html).toContain("retryInstance(inst.id)");
+    expect(html).toContain("ev.stopPropagation()");
+  });
+
   test("renders action buttons as icons with text tooltips", () => {
     const html = getDashboardHtml();
 

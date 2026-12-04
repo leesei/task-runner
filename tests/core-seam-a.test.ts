@@ -62,12 +62,12 @@ describe("Seam A: core operations", () => {
 
   test("enqueue before runner start, then start runner, observe autostart drain", async () => {
     // Create success fixture task
-    writeTask(join(projectDir, "tasks"), "success", {
+    writeTask(join(dataDir, "tasks"), "success", {
       "settings.json": JSON.stringify({ namespace: "default", id: "success", name: "Success", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# success",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
 
@@ -89,7 +89,7 @@ describe("Seam A: core operations", () => {
   });
 
   test("stop lets RUNNING finish, leaves PENDING untouched, reports STOPPED", async () => {
-    writeTask(join(projectDir, "tasks"), "slow", {
+    writeTask(join(dataDir, "tasks"), "slow", {
       "settings.json": JSON.stringify({ namespace: "default", id: "slow", name: "Slow", concurrency: 1 }),
       "index.ts": `export default async function(ctx) {
         await new Promise(r => setTimeout(r, 80));
@@ -97,7 +97,7 @@ describe("Seam A: core operations", () => {
       }`,
       "README.md": "# slow",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
 
@@ -116,12 +116,12 @@ describe("Seam A: core operations", () => {
   });
 
   test("start resumes and drains remaining PENDING instances", async () => {
-    writeTask(join(projectDir, "tasks"), "echo", {
+    writeTask(join(dataDir, "tasks"), "echo", {
       "settings.json": JSON.stringify({ namespace: "default", id: "echo", name: "Echo", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# echo",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
 
@@ -142,7 +142,7 @@ describe("Seam A: core operations", () => {
   });
 
   test("abort returns instance to PENDING, preserves partial output, stops queue", async () => {
-    writeTask(join(projectDir, "tasks"), "slow", {
+    writeTask(join(dataDir, "tasks"), "slow", {
       "settings.json": JSON.stringify({ namespace: "default", id: "slow", name: "Slow", concurrency: 1 }),
       "index.ts": `export default async function(ctx) {
         console.log("partial");
@@ -153,7 +153,7 @@ describe("Seam A: core operations", () => {
       }`,
       "README.md": "# slow",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
 
@@ -173,12 +173,12 @@ describe("Seam A: core operations", () => {
 
 
   test("enqueue into STOPPED queue stays PENDING; enqueue into IDLE queue starts", async () => {
-    writeTask(join(projectDir, "tasks"), "echo", {
+    writeTask(join(dataDir, "tasks"), "echo", {
       "settings.json": JSON.stringify({ namespace: "default", id: "echo", name: "Echo", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# echo",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
 
@@ -195,27 +195,27 @@ describe("Seam A: core operations", () => {
   });
 
   test("exit 0 -> SUCCESS, non-zero and throw -> FAILED, timeout -> FAILED with timeout", async () => {
-    writeTask(join(projectDir, "tasks"), "ok", {
+    writeTask(join(dataDir, "tasks"), "ok", {
       "settings.json": JSON.stringify({ namespace: "default", id: "ok", name: "Ok", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# ok",
     });
-    writeTask(join(projectDir, "tasks"), "fail", {
+    writeTask(join(dataDir, "tasks"), "fail", {
       "settings.json": JSON.stringify({ namespace: "default", id: "fail", name: "Fail", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(1); }`,
       "README.md": "# fail",
     });
-    writeTask(join(projectDir, "tasks"), "throw", {
+    writeTask(join(dataDir, "tasks"), "throw", {
       "settings.json": JSON.stringify({ namespace: "default", id: "throw", name: "Throw", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { throw new Error("boom"); }`,
       "README.md": "# throw",
     });
-    writeTask(join(projectDir, "tasks"), "slowt", {
+    writeTask(join(dataDir, "tasks"), "slowt", {
       "settings.json": JSON.stringify({ namespace: "default", id: "slowt", name: "Slowt", concurrency: 1, timeoutMs: 50 }),
       "index.ts": `export default async function(ctx) { await new Promise(r=>setTimeout(r,500)); ctx.done(0); }`,
       "README.md": "# slowt",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
 
@@ -242,12 +242,12 @@ describe("Seam A: core operations", () => {
 
 
   test("stdout/stderr interleaving is preserved in log reads", async () => {
-    writeTask(join(projectDir, "tasks"), "noisy", {
+    writeTask(join(dataDir, "tasks"), "noisy", {
       "settings.json": JSON.stringify({ namespace: "default", id: "noisy", name: "Noisy", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { console.log("hello"); console.error("world"); ctx.done(0); }`,
       "README.md": "# noisy",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
 
@@ -266,13 +266,13 @@ describe("Seam A: core operations", () => {
   });
 
   test("schema violation returns INPUT_SCHEMA_VIOLATION with field issues and creates no instance", async () => {
-    writeTask(join(projectDir, "tasks"), "typed", {
+    writeTask(join(dataDir, "tasks"), "typed", {
       "settings.json": JSON.stringify({ namespace: "default", id: "typed", name: "Typed", concurrency: 1, inputSchema: "schema.json" }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# typed",
       "schema.json": JSON.stringify({ type: "object", properties: { x: { type: "number" } }, required: ["x"] }),
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
 
@@ -289,12 +289,12 @@ describe("Seam A: core operations", () => {
   });
 
   test("schema-less tasks accept arbitrary values", async () => {
-    writeTask(join(projectDir, "tasks"), "noschema", {
+    writeTask(join(dataDir, "tasks"), "noschema", {
       "settings.json": JSON.stringify({ namespace: "default", id: "noschema", name: "NoSchema", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# noschema",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
     const r = core.enqueue("default:noschema", { anything: 123, nested: { a: 1 } });
@@ -302,12 +302,12 @@ describe("Seam A: core operations", () => {
   });
 
   test("malformed JSON and unknown id rejected without creating instance", async () => {
-    writeTask(join(projectDir, "tasks"), "echo", {
+    writeTask(join(dataDir, "tasks"), "echo", {
       "settings.json": JSON.stringify({ namespace: "default", id: "echo", name: "Echo", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# echo",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
     try {
@@ -321,12 +321,12 @@ describe("Seam A: core operations", () => {
 
 
   test("clear removes SUCCESS rows and log files; clear --all refuses while RUNNING", async () => {
-    writeTask(join(projectDir, "tasks"), "echo", {
+    writeTask(join(dataDir, "tasks"), "echo", {
       "settings.json": JSON.stringify({ namespace: "default", id: "echo", name: "Echo", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# echo",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
 
@@ -342,12 +342,12 @@ describe("Seam A: core operations", () => {
     expect(core.getInstance(r.id)).toBeNull();
 
     // clear --all refuses while RUNNING
-    writeTask(join(projectDir, "tasks"), "slow", {
+    writeTask(join(dataDir, "tasks"), "slow", {
       "settings.json": JSON.stringify({ namespace: "default", id: "slow", name: "Slow", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { await new Promise(r=>setTimeout(r,1000)); ctx.done(0); }`,
       "README.md": "# slow",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     const r2 = core.enqueue("default:slow", {});
     const runner3 = createRunner({ db, lifecycle, pollIntervalMs: 5 });
@@ -361,17 +361,17 @@ describe("Seam A: core operations", () => {
   });
 
   test("restart resets RUNNING to PENDING, preserves STOPPED queues, keeps finished instances", async () => {
-    writeTask(join(projectDir, "tasks"), "echo", {
+    writeTask(join(dataDir, "tasks"), "echo", {
       "settings.json": JSON.stringify({ namespace: "default", id: "echo", name: "Echo", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# echo",
     });
-    writeTask(join(projectDir, "tasks"), "stoppedq", {
+    writeTask(join(dataDir, "tasks"), "stoppedq", {
       "settings.json": JSON.stringify({ namespace: "default", id: "stoppedq", name: "Stoppedq", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# stoppedq",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
 
@@ -406,18 +406,18 @@ describe("Seam A: core operations", () => {
 
 
   test("reload picks up new task folder and changed concurrency, reports conflicts", async () => {
-    writeTask(join(projectDir, "tasks"), "echo", {
+    writeTask(join(dataDir, "tasks"), "echo", {
       "settings.json": JSON.stringify({ namespace: "default", id: "echo", name: "Echo", concurrency: 1 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# echo",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     core.recoverOnBoot();
     expect(core.getQueue("default:echo")!.concurrency).toBe(1);
 
     // change concurrency
-    writeTask(join(projectDir, "tasks"), "echo", {
+    writeTask(join(dataDir, "tasks"), "echo", {
       "settings.json": JSON.stringify({ namespace: "default", id: "echo", name: "Echo", concurrency: 5 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# echo",
@@ -427,7 +427,7 @@ describe("Seam A: core operations", () => {
     expect(core.getQueue("default:echo")!.concurrency).toBe(5);
 
     // add new task
-    writeTask(join(projectDir, "tasks"), "newtask", {
+    writeTask(join(dataDir, "tasks"), "newtask", {
       "settings.json": JSON.stringify({ namespace: "default", id: "newtask", name: "Newtask", concurrency: 2 }),
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# newtask",
@@ -437,7 +437,7 @@ describe("Seam A: core operations", () => {
   });
 
   test("reload retires tasks and queues whose folder disappeared", () => {
-    writeTask(join(projectDir, "tasks"), "ephemeral", {
+    writeTask(join(dataDir, "tasks"), "ephemeral", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "ephemeral",
@@ -447,11 +447,11 @@ describe("Seam A: core operations", () => {
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# ephemeral",
     });
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     core.syncQueues();
     expect(core.getQueue("default:ephemeral")).not.toBeNull();
 
-    rmSync(join(projectDir, "tasks", "ephemeral"), {
+    rmSync(join(dataDir, "tasks", "ephemeral"), {
       recursive: true,
       force: true,
     });
@@ -463,4 +463,19 @@ describe("Seam A: core operations", () => {
     ).toBeUndefined();
   });
 
+  test("reload ignores task folders outside the data directory", () => {
+    writeTask(join(projectDir, "tasks"), "outside", {
+      "settings.json": JSON.stringify({
+        namespace: "default",
+        id: "outside",
+        name: "Outside",
+      }),
+      "index.ts": `export default async function(ctx) { ctx.done(0); }`,
+      "README.md": "# outside",
+    });
+
+    const res = core.reload();
+    expect(res.loaded).toBe(0);
+    expect(core.getQueue("default:outside")).toBeNull();
+  });
 });

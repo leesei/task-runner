@@ -73,38 +73,13 @@ describe("Seam A: discovery namespacing and precedence", () => {
     expect(tasks.map((t) => t.id).sort()).toEqual(["default:plain", "tools:plain"]);
   });
 
-  test("project tasks win over user tasks with the same id and warn", () => {
-    const project = temp();
-    const home = temp();
-    writeTask(join(project, "tasks"), "shared", {
-      id: "shared",
-      name: "Project shared",
-    });
-    writeTask(join(home, ".task-runner", "tasks"), "shared", {
-      id: "shared",
-      name: "User shared",
-    });
-
-    const { tasks, warnings } = discoverAllTasks(
-      project,
-      db,
-      [],
-      join(home, ".task-runner", "tasks"),
-    );
-    expect(tasks.find((t) => t.id === "default:shared")!.manifest.name).toBe(
-      "Project shared",
-    );
-    expect(warnings.join("\n")).toContain("default:shared");
-    expect(warnings.join("\n")).toContain("project");
-  });
-
-  test("project tasks win over package tasks with the same id and warn", () => {
+  test("data directory tasks win over package tasks with the same id and warn", () => {
     const project = temp();
     const pkg = temp();
     writeTask(join(project, "tasks"), "shared", {
       namespace: "acme",
       id: "shared",
-      name: "Project shared",
+      name: "Data directory shared",
     });
     writeTask(join(pkg, "tasks"), "shared", { id: "shared", name: "Package shared" });
 
@@ -113,7 +88,7 @@ describe("Seam A: discovery namespacing and precedence", () => {
     ]);
 
     expect(tasks.find((t) => t.id === "acme:shared")!.manifest.name).toBe(
-      "Project shared",
+      "Data directory shared",
     );
     expect(warnings.join("\n")).toContain("acme:shared");
   });
@@ -160,7 +135,7 @@ describe("Seam A: discovery namespacing and precedence", () => {
     expect(warnings.join("\n")).toContain("pkg");
   });
 
-  test("two project tasks claiming the same id warn and only one is loaded", () => {
+  test("two data directory tasks claiming the same id warn and only one is loaded", () => {
     const project = temp();
     writeTask(join(project, "tasks"), "a", { id: "dup", name: "First" });
     writeTask(join(project, "tasks"), "b", { id: "dup", name: "Second" });

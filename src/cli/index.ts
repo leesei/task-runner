@@ -20,6 +20,7 @@ import { commandDaemon } from "./commands/daemon.ts";
 import { commandInstall } from "./commands/install.ts";
 import { commandLogs } from "./commands/logs.ts";
 import { commandReload } from "./commands/reload.ts";
+import { commandRetry } from "./commands/retry.ts";
 import { commandStart } from "./commands/start.ts";
 import { commandStatus } from "./commands/status.ts";
 import { commandStop } from "./commands/stop.ts";
@@ -123,6 +124,13 @@ export async function main(args: string[]): Promise<number> {
       );
     case "clear":
       return await commandClear(
+        dataDir,
+        parsed.positional.slice(1),
+        parsed.flags,
+      );
+    case "retry":
+    case "requeue":
+      return await commandRetry(
         dataDir,
         parsed.positional.slice(1),
         parsed.flags,

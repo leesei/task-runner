@@ -140,6 +140,7 @@ Usage:
   tq start <queue>           Start draining a queue
   tq stop <queue>            Stop a queue
   tq abort <queue>           Abort running instances
+  tq retry <instance-id>     Requeue a FAILED instance (alias: requeue)
   tq clear [--all] <queue>   Clear finished instances
   tq status                  Show queue status
   tq config [--tasks]        Show current config (--tasks: full task config)
@@ -148,7 +149,7 @@ Usage:
   tq reload                  Reload task definitions
 
 Global flags:
-  --data-dir <path>   Data directory (default: <project>/.task-runner, or TQ_DATA_DIR)
+  --data-dir <path>   Data directory (default: <project>/.task-runner, or ~/.config/.task-runner, or TQ_DATA_DIR)
   --port <port>       HTTP port (default: 3000, or TQ_PORT)
   -v, --verbose       Verbose output (repeatable)
   --help, -h          Show this help
@@ -175,7 +176,7 @@ Usage:
   tq daemon [--data-dir <path>] [--port <port>]
 
 Flags:
-  --data-dir <path>   Data directory (default: <project>/.task-runner, or TQ_DATA_DIR)
+  --data-dir <path>   Data directory (default: <project>/.task-runner, or ~/.config/.task-runner, or TQ_DATA_DIR)
   --port <port>       HTTP port (default: 3000, or TQ_PORT). Use 0 for ephemeral.
   --help, -h          Show this help
 
@@ -183,7 +184,7 @@ The daemon writes a descriptor file (daemon.json) in the data directory with
 its pid, port, and start time. Other tq commands use this to find the daemon.
 
 Examples:
-  tq daemon                          # default: localhost:3000, .task-runner/
+  tq daemon                          # default: localhost:3000, <project>/.task-runner or ~/.config/.task-runner
   tq daemon --port 0                 # ephemeral port (for tests)
   tq daemon --data-dir /tmp/tq       # custom data directory
   TQ_PORT=8080 tq daemon             # via environment variable

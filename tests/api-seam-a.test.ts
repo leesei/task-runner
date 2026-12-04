@@ -468,6 +468,68 @@ describe("Seam A: Daemon HTTP API", () => {
     } catch {}
   });
 
+  test("retry requeues a FAILED instance and rejects other states", async () => {
+    const enqueued = await fetch(`${baseUrl}/api/instances`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "default:fail",
+        input: {},
+        id: "retry-api-1",
+      }),
+    });
+    const { id } = (await enqueued.json()) as { id: number };
+    await waitFor(() => harness.core.getInstance(id)!.state === "FAILED");
+
+    // Pause the queue so the retried instance stays observable as PENDING.
+    const stop = await fetch(`${baseUrl}/api/queues/default:fail/stop`, {
+      method: "POST",
+    });
+    expect(stop.status).toBe(200);
+
+    const res = await fetch(`${baseUrl}/api/instances/${id}/retry`, {
+      method: "POST",
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      instanceId: id,
+      queueId: "default:fail",
+      attempt: 2,
+      state: "PENDING",
+      queueState: "STOPPED",
+    });
+
+    const detailRes = await fetch(`${baseUrl}/api/instances/${id}`);
+    const detail = (await detailRes.json()) as {
+      state: string;
+      attempt: number;
+      user_id: string;
+      exit_code: number | null;
+      failure_reason: string | null;
+    };
+    expect(detail.state).toBe("PENDING");
+    expect(detail.attempt).toBe(2);
+    expect(detail.user_id).toBe("retry-api-1");
+    expect(detail.exit_code).toBeNull();
+    expect(detail.failure_reason).toBeNull();
+
+    const again = await fetch(`${baseUrl}/api/instances/${id}/retry`, {
+      method: "POST",
+    });
+    expect(again.status).toBe(409);
+    expect(((await again.json()) as { code?: string }).code).toBe(
+      "INVALID_TRANSITION",
+    );
+
+    const missing = await fetch(`${baseUrl}/api/instances/999999/retry`, {
+      method: "POST",
+    });
+    expect(missing.status).toBe(404);
+
+    await fetch(`${baseUrl}/api/queues/default:fail/start`, { method: "POST" });
+  });
+
   test("delete instance removes a finished instance and its log", async () => {
     const { id } = harness.core.enqueue("default:success", {});
     await waitFor(() => harness.core.getInstance(id)!.state === "SUCCESS");

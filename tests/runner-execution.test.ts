@@ -429,15 +429,15 @@ describe("runner: control requests, grace, and reload", () => {
   });
 
   test("reload re-imports edited code and applies concurrency changes", async () => {
-    const taskDir = join(projectDir, "tasks", "reloadable");
+    const taskDir = join(dataDir, "tasks", "reloadable");
     addTaskFile(
-      projectDir,
+      dataDir,
       "reloadable",
       `export default async function(ctx) { console.log("v1"); ctx.done(0); }`,
       { concurrency: 1 },
     );
 
-    const loaded = loadAllTasks(db, projectDir, []);
+    const loaded = loadAllTasks(db, dataDir, []);
     expect(loaded.loaded).toBe(1);
     lifecycle.syncQueues();
 

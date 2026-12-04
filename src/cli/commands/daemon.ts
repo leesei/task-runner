@@ -18,6 +18,8 @@ import { createRunner } from "../../runner/runner.ts";
 import { installConsoleInterception } from "../../runner/execution.ts";
 import { createApi } from "../../api/index.ts";
 import { getDashboardHtml } from "../dashboard.ts";
+import { DEFAULT_DATA_DIR_NAME } from "../../defaults.ts";
+import { join } from "node:path";
 
 export async function commandDaemon(
   dataDir: string,
@@ -60,11 +62,17 @@ export async function commandDaemon(
     dataDir,
   });
 
-  // Discover and load tasks from the project root, not the process cwd:
-  // the CLI may have been started from a different directory.
+  // Discover and load tasks from the data directory's tasks folder, not the
+  // process cwd: the CLI may have been started from a different directory.
   const cwd = projectRoot;
+  const taskFolder = join(dataDir, "tasks");
+  const devMode = dataDir === join(projectRoot, DEFAULT_DATA_DIR_NAME);
   const { loaded, warnings } = core.reload();
+  console.log(`Task folder: ${taskFolder}`);
   console.log(`Loaded ${loaded} task(s)`);
+  if (devMode) {
+    console.log(`Dev mode: using project data directory ${dataDir}`);
+  }
   for (const warning of warnings) {
     console.warn(`Warning: ${warning}`);
   }

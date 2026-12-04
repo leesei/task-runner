@@ -236,7 +236,7 @@ describe("Seam B: tq add context sources and validation", () => {
     const db = openDatabase(dbConfig.dbPath);
     configureDatabase(db);
 
-    writeTask(join(projectDir, "tasks"), "path-task", {
+    writeTask(join(dataDir, "tasks"), "path-task", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "path-task",
@@ -247,7 +247,7 @@ describe("Seam B: tq add context sources and validation", () => {
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# path task",
     });
-    writeTask(join(projectDir, "tasks"), "files-task", {
+    writeTask(join(dataDir, "tasks"), "files-task", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "files-task",
@@ -258,7 +258,7 @@ describe("Seam B: tq add context sources and validation", () => {
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# files task",
     });
-    writeTask(join(projectDir, "tasks"), "bare-task", {
+    writeTask(join(dataDir, "tasks"), "bare-task", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "bare-task",
@@ -269,7 +269,7 @@ describe("Seam B: tq add context sources and validation", () => {
       "index.ts": `export default async function(ctx) { ctx.done(0); }`,
       "README.md": "# bare task",
     });
-    writeTask(join(projectDir, "tasks"), "noschema-task", {
+    writeTask(join(dataDir, "tasks"), "noschema-task", {
       "settings.json": JSON.stringify({
         namespace: "default",
         id: "noschema-task",
@@ -279,7 +279,7 @@ describe("Seam B: tq add context sources and validation", () => {
       "README.md": "# no schema task",
     });
 
-    loadAllTasks(db, projectDir, []);
+    loadAllTasks(db, dataDir, []);
     closeDatabase(db);
   });
 

@@ -62,6 +62,12 @@ export interface DeleteInstanceResult {
   logPath: string | null;
 }
 
+export interface RetryInstanceResult {
+  queueId: string;
+  attempt: number;
+  queueState: QueueState;
+}
+
 export interface Lifecycle {
   enqueue(
     taskId: string,
@@ -79,6 +85,8 @@ export interface Lifecycle {
   retireQueues(queueIds: string[]): { retired: number };
   recoverOnBoot(): { reset: number; started: number; stayedStopped: number };
   clearQueue(queueId: string, options?: { all?: boolean }): ClearResult;
+  /** Requeue a FAILED instance as its next attempt. */
+  retryInstance(instanceId: number): RetryInstanceResult;
   /** Delete one instance in any state. Adapters signal RUNNING work separately. */
   deleteInstance(instanceId: number): DeleteInstanceResult;
 }
@@ -681,6 +689,76 @@ export function createLifecycle(config: LifecycleConfig): Lifecycle {
         }
 
         return { reset: running.length, started, stayedStopped };
+      });
+
+      publish(collected);
+      return result;
+    },
+
+    retryInstance(instanceId) {
+      const collected: LifecycleEvent[] = [];
+      const result = immediate(db, (): RetryInstanceResult => {
+        const instance = db
+          .query<InstanceRow, [number]>(
+            "SELECT id, task_id, input, state, attempt, started_at, log_path FROM instances WHERE id = ?",
+          )
+          .get(instanceId);
+
+        if (!instance) {
+          throw new CoreError(
+            "INSTANCE_NOT_FOUND",
+            `Instance not found: ${instanceId}`,
+          );
+        }
+        if (instance.state !== "FAILED") {
+          throw new CoreError(
+            "INVALID_TRANSITION",
+            `Only FAILED instances can be retried: ${instanceId} is ${instance.state}`,
+          );
+        }
+
+        const task = getTask(instance.task_id);
+        if (!task) {
+          throw new CoreError(
+            "TASK_NOT_FOUND",
+            `Task not found for instance ${instanceId}: ${instance.task_id}`,
+          );
+        }
+
+        // A removed queue must not strand the instance. Recreate it at IDLE;
+        // the transition below then makes it drainable unless it is STOPPED.
+        db.run(
+          "INSERT OR IGNORE INTO queues (id, state, concurrency) VALUES (?, 'IDLE', ?)",
+          [instance.task_id, task.concurrency],
+        );
+
+        // The same row is requeued so its id, user id, input, cwd, and log
+        // path stay stable. The incremented attempt fences the failed run.
+        db.run(
+          `UPDATE instances
+           SET state = 'PENDING', attempt = attempt + 1,
+               started_at = NULL, ended_at = NULL,
+               exit_code = NULL, failure_reason = NULL, duration_ms = NULL
+           WHERE id = ? AND state = 'FAILED'`,
+          [instance.id],
+        );
+        collected.push({
+          type: "instanceStateChanged",
+          instanceId: instance.id,
+          state: "PENDING",
+        });
+
+        const queue = getQueue(instance.task_id)!;
+        const queueState =
+          queue.state === "IDLE"
+            ? setQueueState(queue, "PROCESSING", collected)
+            : queue.state;
+
+        return {
+          queueId: instance.task_id,
+          attempt: instance.attempt + 1,
+          queueState,
+        };
       });
 
       publish(collected);

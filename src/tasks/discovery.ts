@@ -1,10 +1,9 @@
 /**
- * Task discovery from search path.
+ * Task discovery from the data directory.
  *
  * Walks the search path in order:
- * 1. Project task folder (`tasks/` in the project root)
- * 2. User task folder (`~/.task-runner/tasks/`)
- * 3. Installed package locations (from the lockfile)
+ * 1. Data directory task folder (`<dataDir>/tasks/`)
+ * 2. Installed package locations (from the lockfile)
  *
  * First match wins. Shadows and load failures are reported as warnings rather
  * than silently skipped, so `status`/`reload` can explain why a task did not
@@ -12,9 +11,7 @@
  */
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { DEFAULT_DATA_DIR_NAME } from "../defaults.ts";
 import type { DB } from "../db/database.ts";
 import { getTask, insertTask, deleteTask, getAllTasks } from "../db/queries.ts";
 
@@ -193,18 +190,16 @@ function scanTasksDir(
   return tasks;
 }
 
-export function discoverProjectTasks(
-  projectRoot: string,
+/**
+ * Tasks live in the data directory's `tasks/` folder. In production the data
+ * directory is the only place user-authored tasks come from; packages are the
+ * other source.
+ */
+export function discoverDataDirTasks(
+  dataDir: string,
   warnings: string[] = [],
 ): DiscoveredTask[] {
-  return scanTasksDir(join(projectRoot, "tasks"), "project", warnings);
-}
-
-export function discoverUserTasks(
-  warnings: string[] = [],
-  userTasksDir: string = join(homedir(), DEFAULT_DATA_DIR_NAME, "tasks"),
-): DiscoveredTask[] {
-  return scanTasksDir(userTasksDir, "user", warnings);
+  return scanTasksDir(join(dataDir, "tasks"), "data directory", warnings);
 }
 
 export interface PackageLocation {
@@ -220,7 +215,7 @@ export function discoverPackageTasks(
   const tasks: DiscoveredTask[] = [];
 
   for (const loc of locations) {
-    // Installed packages must not claim the reserved project/user namespace.
+    // Installed packages must not claim the reserved `default` namespace.
     if (!loc.namespace || loc.namespace === "default") {
       warnings.push(
         `Task package ${loc.name} declares reserved namespace "default"; its tasks are skipped`,
@@ -249,10 +244,9 @@ export function discoverPackageTasks(
 }
 
 export function discoverAllTasks(
-  projectRoot: string,
+  tasksRoot: string,
   _db: DB,
   packageLocations: PackageLocation[] = [],
-  userTasksDir?: string,
 ): DiscoveryResult {
   const warnings: string[] = [];
   const seen = new Map<string, string>(); // id -> source
@@ -270,17 +264,14 @@ export function discoverAllTasks(
     tasks.push(task);
   }
 
-  // 1. Project tasks (highest precedence)
-  for (const task of discoverProjectTasks(projectRoot, warnings)) {
-    add(task, "project");
+  // 1. Data directory tasks (highest precedence). Production passes the data
+  // directory as `tasksRoot`; the parameter stays a root so tests can point it
+  // at a fixture folder.
+  for (const task of discoverDataDirTasks(tasksRoot, warnings)) {
+    add(task, "data directory");
   }
 
-  // 2. User tasks
-  for (const task of discoverUserTasks(warnings, userTasksDir)) {
-    add(task, "user folder");
-  }
-
-  // 3. Package tasks (lowest precedence)
+  // 2. Package tasks (lowest precedence)
   for (const task of discoverPackageTasks(packageLocations, warnings)) {
     add(task, `package ${namespaceOf(task.id)}`);
   }
@@ -328,10 +319,10 @@ export function loadTaskIntoDatabase(db: DB, task: DiscoveredTask): boolean {
 
 export function loadAllTasks(
   db: DB,
-  projectRoot: string,
+  tasksRoot: string,
   packageLocations: PackageLocation[] = [],
 ): { loaded: number; warnings: string[]; removed: string[] } {
-  const result = discoverAllTasks(projectRoot, db, packageLocations);
+  const result = discoverAllTasks(tasksRoot, db, packageLocations);
   let loaded = 0;
 
   for (const task of result.tasks) {

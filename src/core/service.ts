@@ -115,6 +115,12 @@ export interface DeleteInstanceOutcome {
   queueId: string;
 }
 
+export interface RetryInstanceOutcome {
+  queueId: string;
+  attempt: number;
+  queueState: QueueState;
+}
+
 export interface ReloadResult {
   loaded: number;
   warnings: string[];
@@ -136,6 +142,7 @@ export interface Core {
   stop(queueId: string): QueueState;
   abort(queueId: string): Promise<AbortOutcome>;
   clear(queueId: string, all?: boolean): ClearOutcome;
+  retryInstance(instanceId: number): RetryInstanceOutcome;
   deleteInstance(instanceId: number): DeleteInstanceOutcome;
 
   reload(): ReloadResult;
@@ -396,6 +403,10 @@ export function createCore(config: CoreConfig): Core {
       return { deleted: result.deleted, logPaths: result.logPaths };
     },
 
+    retryInstance(instanceId) {
+      return lifecycle.retryInstance(instanceId);
+    },
+
     deleteInstance(instanceId) {
       const result = lifecycle.deleteInstance(instanceId);
 
@@ -411,7 +422,7 @@ export function createCore(config: CoreConfig): Core {
 
     reload() {
       const packageLocations = getPackageLocations(dataDir);
-      const result = loadAllTasks(db, projectRoot, packageLocations);
+      const result = loadAllTasks(db, dataDir, packageLocations);
       if (result.removed.length > 0) {
         lifecycle.retireQueues(result.removed);
       }
@@ -421,7 +432,7 @@ export function createCore(config: CoreConfig): Core {
 
     discoveryWarnings() {
       const packageLocations = getPackageLocations(dataDir);
-      return discoverAllTasks(projectRoot, db, packageLocations).warnings;
+      return discoverAllTasks(dataDir, db, packageLocations).warnings;
     },
 
     syncQueues() {

@@ -357,6 +357,84 @@ describe("lifecycle: enqueue, claim, finish", () => {
     expect(logDir).toBeTruthy();
   });
 
+  test("retryInstance requeues a FAILED instance as its next attempt", () => {
+    const failed = lifecycle.enqueue(
+      "default:echo",
+      { seq: 9 },
+      { userId: "retry-1", cwd: "/tmp" },
+    );
+    const [claim] = lifecycle.claim();
+    lifecycle.finishRun(
+      { instanceId: claim!.instanceId, attempt: claim!.attempt },
+      { kind: "failure", exitCode: 7, reason: "boom" },
+    );
+    const before = getInstance(db, failed.id)!;
+    expect(before.state).toBe("FAILED");
+    expect(getQueue(db, "default:echo")!.state).toBe("IDLE");
+
+    sink.events.length = 0;
+    const result = lifecycle.retryInstance(failed.id);
+
+    expect(result).toEqual({
+      queueId: "default:echo",
+      attempt: 2,
+      queueState: "PROCESSING",
+    });
+    const after = getInstance(db, failed.id)!;
+    expect(after.state).toBe("PENDING");
+    expect(after.attempt).toBe(2);
+    expect(after.exit_code).toBeNull();
+    expect(after.failure_reason).toBeNull();
+    expect(after.started_at).toBeNull();
+    expect(after.ended_at).toBeNull();
+    expect(after.duration_ms).toBeNull();
+    // The retry keeps the identity and execution context of the instance.
+    expect(after.id).toBe(failed.id);
+    expect(after.user_id).toBe("retry-1");
+    expect(after.input).toBe(before.input);
+    expect(after.cwd).toBe("/tmp");
+    expect(after.created_at).toBe(before.created_at);
+    expect(after.log_path).toBe(before.log_path);
+    expect(getQueue(db, "default:echo")!.state).toBe("PROCESSING");
+    expect(sink.events).toEqual([
+      { type: "instanceStateChanged", instanceId: failed.id, state: "PENDING" },
+      { type: "queueStateChanged", queueId: "default:echo", state: "PROCESSING" },
+    ]);
+  });
+
+  test("retryInstance only accepts FAILED instances and respects a stopped queue", () => {
+    const pending = lifecycle.enqueue("default:echo", {});
+    expect(() => lifecycle.retryInstance(pending.id)).toThrow(CoreError);
+    try {
+      lifecycle.retryInstance(pending.id);
+    } catch (err) {
+      expect((err as CoreError).code).toBe("INVALID_TRANSITION");
+    }
+
+    lifecycle.claim();
+    try {
+      lifecycle.retryInstance(pending.id);
+    } catch (err) {
+      expect((err as CoreError).code).toBe("INVALID_TRANSITION");
+    }
+
+    lifecycle.finishRun(
+      { instanceId: pending.id, attempt: 1 },
+      { kind: "failure", exitCode: 1 },
+    );
+    lifecycle.stop("default:echo");
+    const result = lifecycle.retryInstance(pending.id);
+    expect(result.queueState).toBe("STOPPED");
+    expect(getInstance(db, pending.id)!.state).toBe("PENDING");
+    expect(getQueue(db, "default:echo")!.state).toBe("STOPPED");
+
+    try {
+      lifecycle.retryInstance(999_999);
+    } catch (err) {
+      expect((err as CoreError).code).toBe("INSTANCE_NOT_FOUND");
+    }
+  });
+
   test("deleteInstance removes a finished row, returns its log path, and publishes a removal", () => {
     const finished = lifecycle.enqueue("default:echo", {});
     const [claim] = lifecycle.claim();
