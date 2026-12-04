@@ -97,8 +97,8 @@ observable task:
 41. As a user, I want to pass structured input as JSON, so that tasks with several fields are usable from the CLI.
 42. As a user, I want invalid input rejected at enqueue time with a clear message, so that I don't discover the mistake only after the task runs.
 43. As a user, I want task ids namespaced, so that two packages can both ship a task named `convert`.
-44. As a user, I want my project and user task folders to use a `default` namespace, so that common tasks have short ids.
-45. As a user, I want project tasks to win over user tasks with the same id, so that a project can pin its own version.
+44. As a user, I want the data directory's task folder to use a `default` namespace, so that common tasks have short ids.
+45. As a user, I want data-directory tasks to win over package tasks with the same id, so that I can pin my own version.
 46. As a user, I want a warning when two tasks claim the same id, so that shadowing is visible instead of silent.
 47. As a package author, I want one package to ship several tasks, so that a toolkit installs as a unit.
 48. As a package author, I want tasks in a package to import shared modules, so that common helpers are not duplicated or copied per task.
@@ -140,6 +140,7 @@ observable task:
 84. As a user, I want a `-v` verbosity option, so that I can see how the CLI resolved the task, context, and data directory when something is unclear.
 85. As a user, I want validation errors to identify the failing field, so that I can fix the context without guessing.
 86. As a maintainer, I want context validation to live in the core, so that CLI and HTTP cannot disagree about what a task accepts.
+87. As a developer, I want to retry a failed instance as its next attempt, so that I can rerun it after fixing the cause without duplicating the instance.
 
 ## Implementation Decisions
 
@@ -166,9 +167,8 @@ observable task:
 - Identity is **declared in the manifest**, not inferred from the folder name. If `namespace`
   is omitted it defaults to `default`; `id` is required.
 - Search paths, highest precedence first:
-  1. the project task folder (a `tasks` directory in the working directory);
-  2. the user task folder (under the user's `tq` home);
-  3. task locations recorded by installed packages, in lockfile order.
+  1. the data directory's task folder (`<dataDir>/tasks`);
+  2. task locations recorded by installed packages, in lockfile order.
 - First match wins; a conflicting later definition is skipped and reported as a warning at
   load and at reload. Shadows are never merged.
 - A **task package** is a Bun package whose own `tasks/` directory holds one folder per task,
@@ -308,10 +308,11 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 
 ### D8 — Persistence and recovery
 
-- A per-project data directory (default `.task-runner/` in the project root) holds the SQLite
-  database, a daemon descriptor file, and the log directory. It is overridable by environment
-  variable and CLI flag and is added to `.gitignore`. The CLI and daemon use the same resolver
-  (D9), so they always open the same database for a project.
+- A data directory (default `~/.config/.task-runner/`, or
+  `<projectRoot>/.task-runner/` when a project is discovered) holds the SQLite
+  database, a daemon descriptor file, the log directory, and the `tasks/` folder that discovery
+  reads. It is overridable by environment variable and CLI flag. The CLI and daemon use the
+  same resolver (D9), so they always open the same database.
 - SQLite is used for structured state only: task definitions, queues, instances, and pending
   control requests. Instances store the task id, normalized input, state, attempt number, exit
   code, failure reason, timestamps, and log location. Instance ids are monotonically increasing
@@ -333,10 +334,11 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 
 ### D9 — Daemon configuration
 
-- Resolution order is CLI flag, then environment variable, then the project's default. The CLI
-  and daemon share this resolver. There is no config file in v1.
-- Defaults: data directory under the project, HTTP on `localhost:3000`, 30-minute instance
-  timeout, concurrency 1 per task unless the manifest says otherwise.
+- Resolution order is CLI flag, then environment variable, then the default data directory. The
+  CLI and daemon share this resolver. There is no config file in v1.
+- Defaults: data directory `<projectRoot>/.task-runner` when a project is discovered, otherwise
+  `~/.config/.task-runner`; HTTP on `localhost:3000`; 30-minute instance timeout; concurrency 1
+  per task unless the manifest says otherwise.
 - `tq daemon` accepts `--data-dir` and `--port`; the other commands accept `--data-dir` so an
   offline command can find the same database. Only the daemon uses `--port`/`TQ_PORT`; CLI
   commands never need the HTTP port. `--port 0` binds an ephemeral port (used by tests).
@@ -408,6 +410,10 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 - `clear <queue>` deletes SUCCESS instances and their logs. `clear --all <queue>` deletes all
   finished instances and logs; it refuses and lists the running ids if any instance is
   RUNNING.
+- `retry <instance-id>` (alias `requeue`) resets a `FAILED` instance to `PENDING` with
+  `attempt + 1`, keeping its id, user id, input, working directory, and log file. It works
+  offline, moves an `IDLE` queue to `PROCESSING`, and leaves a `STOPPED` queue stopped. Any
+  other instance state is rejected with `INVALID_TRANSITION`.
 
 | Command                    | Behavior                                                            |
 | -------------------------- | ------------------------------------------------------------------- |
@@ -416,6 +422,7 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 | `tq start <queue>`         | Begin draining pending instances                                    |
 | `tq stop <queue>`          | Finish running instances, start nothing new                         |
 | `tq abort <queue>`         | Cancel running instances back to PENDING, leave the queue stopped   |
+| `tq retry <instance-id>`   | Requeue a FAILED instance as its next attempt (alias: `requeue`)    |
 | `tq clear [--all] <queue>` | Delete SUCCESS instances (or all finished instances) and their logs |
 | `tq status`                | Print queue state, concurrency, running, and pending counts         |
 | `tq logs <instance-id>`    | Print the merged stdout/stderr log                                  |
@@ -452,6 +459,7 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 | `POST /api/instances`                | Validate context against the task schema; enqueue (`{ task, input, id?, cwd? }`) |
 | `GET /api/instances/:id`             | Instance detail                                                             |
 | `DELETE /api/instances/:id`          | Delete an instance in any state and its log                                 |
+| `POST /api/instances/:id/retry`      | Requeue a FAILED instance as its next attempt                               |
 | `GET /api/instances/:id/log`         | Merged log content (JSONL parsed into ordered records)                      |
 | `GET /api/events`                    | Server-sent events for queue and instance state changes                     |
 | `GET /api/instances/:id/log/stream`  | Server-sent events: replay the log from the start, then follow              |
@@ -469,15 +477,21 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   RUNNING instance signals the daemon to abort its execution; deleting the last PENDING or
   RUNNING instance returns an empty PROCESSING queue to IDLE. Unknown ids return 404
   `INSTANCE_NOT_FOUND`.
+- `POST /api/instances/:id/retry` resets a FAILED instance to PENDING with `attempt + 1` and
+  returns `{ success, instanceId, queueId, attempt, state, queueState }`. Non-failed instances
+  return 409 `INVALID_TRANSITION`; unknown ids return 404 `INSTANCE_NOT_FOUND`. The retried
+  instance keeps its id, input, working directory, and log file, and its next run appends to
+  that log.
 - The HTTP API does not resolve `format: "path"` values. API clients send absolute paths when
   a task requires them.
 - Queue id is the task id (`namespace:id`). Unknown queue or instance ids return a
   structured error with a stable code and a human-readable message.
 - Slow event consumers are dropped rather than buffered without bound.
-- The dashboard can delete task instances in any state (RUNNING work is aborted) and clear a
-  queue in place: "Clear" deletes SUCCESS instances, "Clear all" deletes every finished instance
-  and is refused with 409 while any instance is RUNNING. It has no start/stop/abort buttons;
-  queue controls stay on the CLI and API.
+- The dashboard can retry a FAILED instance (POST `/api/instances/:id/retry`), delete task
+  instances in any state (RUNNING work is aborted), pause or resume a queue, and clear a queue
+  in place: "Clear" deletes SUCCESS instances, "Clear all" deletes every finished instance and
+  is refused with 409 while any instance is RUNNING. It has no abort button; abort stays on the
+  CLI and API.
 - Dashboard content: queue table (id, name, category, state, concurrency, running, pending,
   succeeded, failed, actions), an instance table per queue (id, user id, state, exit code,
   duration, enqueue time, actions), and an instance view with merged stdout/stderr that tails
@@ -495,7 +509,7 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 ### D13 — Packaging and installation
 
 - `install <package>` adds the package with Bun, locates its `tasks/` directory, and records
-  the package and its namespace in a lockfile alongside the project. Discovery reads the
+  the package and its namespace in a lockfile in the data directory. Discovery reads the
   lockfile; tasks execute from the installed location, so package dependencies resolve
   normally.
 - No extraction into the user directory in v1.
@@ -504,9 +518,9 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 
 ### D14 — Sample tasks
 
-- `ls`, `cat`, `env`, `sha256`, and `minfo` are real task definitions under the project search
-  path, each with entrypoint, README, settings, and schema, all adapting the existing logic to
-  the execution context.
+- `ls`, `cat`, `env`, `sha256`, and `minfo` are real task definitions under the data
+  directory's `tasks/` folder, each with entrypoint, README, settings, and schema, all adapting
+  the existing logic to the execution context.
 - `minfo` imports shared media helpers from a package-level shared module, demonstrating
   cross-task code sharing.
 - `cat` and `env` keep their current redaction rules.
@@ -529,7 +543,7 @@ over fixed sleeps. Assert on log content and instance states, not on the SQL tha
 ### Seam A — core operations (primary)
 
 Tests call core functions directly in-process against an isolated environment: a temporary data
-directory, a temporary project task folder, fixture task packages, and a runner driven by
+directory holding the fixture task folder, fixture task packages, and a runner driven by
 explicit ticks. No HTTP server is started and no request is made. This seam covers task
 discovery and namespaces, manifest and schema validation, queue creation, autostart, FIFO
 draining, concurrency limits, stop/start/abort, exit-code mapping, log capture, log reads,

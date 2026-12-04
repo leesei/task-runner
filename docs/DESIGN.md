@@ -96,6 +96,12 @@ interface ClearResult {
   logPaths: string[];
 }
 
+interface RetryInstanceResult {
+  queueId: string;
+  attempt: number;
+  queueState: QueueState;
+}
+
 interface Lifecycle {
   enqueue(taskId: string, input: unknown, options?: { cwd?: string; userId?: string }): { id: number; createdAt: string; user_id: string | null };
   claim(): Claim[];
@@ -107,6 +113,7 @@ interface Lifecycle {
   syncQueues(): { created: number; updated: number };
   recoverOnBoot(): { reset: number; started: number; stayedStopped: number };
   clearQueue(queueId: string, options?: { all?: boolean }): ClearResult;
+  retryInstance(instanceId: number): RetryInstanceResult;
 }
 
 function createLifecycle(config: {
@@ -174,6 +181,15 @@ any instance is `RUNNING`; the default cannot encounter a running `SUCCESS`
 instance. It returns the deleted log paths; the module never touches the
 filesystem.
 
+`retryInstance` resets one `FAILED` instance to `PENDING` with `attempt + 1`
+and clears its per-attempt result fields. The row keeps its id, user id, input,
+working directory, and log path, so the retry is the next attempt on the same
+instance rather than a duplicate. A missing task row is `TASK_NOT_FOUND`, a
+non-failed state is `INVALID_TRANSITION`, and an unknown id is
+`INSTANCE_NOT_FOUND`. An `IDLE` queue moves to `PROCESSING`; a `STOPPED` queue
+stays stopped, matching enqueue. A queue row missing because of retirement is
+recreated at `IDLE` first.
+
 The event contract, in `src/core/events.ts`, is:
 
 ```ts
@@ -193,6 +209,8 @@ PENDING ──claim──▶ RUNNING ──exit 0 / return──▶ SUCCESS
                        └──── non-zero / throw / timeout ──▶ FAILED
 RUNNING ──abort / recovery──▶ PENDING
                               attempt incremented, partial log kept
+FAILED ──retry──▶ PENDING
+                   attempt incremented, previous log kept
 ```
 
 #### Queue state
@@ -213,6 +231,8 @@ PROCESSING ──drained──▶ IDLE
   the attempt.
 - `abortQueue` and `recoverOnBoot` are the only `RUNNING → PENDING`
   transitions. Both increment the attempt and clear per-attempt result fields.
+- `retryInstance` is the only `FAILED → PENDING` transition. It increments the
+  attempt and clears per-attempt result fields.
 - `finishRun` applies only to a `RUNNING` row whose attempt matches the claim
   token.
 - A `PROCESSING` queue drains to `IDLE` when the last running instance finishes
@@ -234,9 +254,10 @@ Domain errors are `CoreError` from `src/core/errors.ts` with a stable code:
 
 | Code | When |
 | --- | --- |
-| `TASK_NOT_FOUND` | `enqueue` names an unknown task, or `claim` finds a pending instance whose task row is missing |
+| `TASK_NOT_FOUND` | `enqueue` names an unknown task, or `claim`/`retryInstance` finds an instance whose task row is missing |
 | `QUEUE_NOT_FOUND` | `start`, `stop`, `abortQueue`, `clearQueue`, or `claimQueue` names an unknown queue |
 | `CLEAR_REFUSED_RUNNING` | `clearQueue({ all: true })` finds a `RUNNING` instance |
+| `INVALID_TRANSITION` | `retryInstance` names an instance that is not `FAILED` |
 | `INVALID_CONCURRENCY` | `syncQueues` reads a non-positive concurrency |
 
 A stale or non-running finish is not an error. It returns
@@ -253,7 +274,7 @@ abort/stop, finish/drain coupling; boot recovery; and event ordering.
 #### Trade-off
 
 The module is deep because the interface is intent-level and the implementation
-holds both state machines. The cost is a ten-method surface and a small amount
+holds both state machines. The cost is an eleven-method surface and a small amount
 of ceremony in result types. Splitting queue and instance modules would
 recreate the coupling at enqueue and abort, which is exactly the invariant the
 module exists to own.
@@ -269,7 +290,7 @@ Core operations:
 - **enqueue and reads** — enqueue, list queues, queue detail, list instances,
   instance detail, read log, list task definitions;
 - **queue control** — start, stop, abort, clear;
-- **instance maintenance** — delete one instance in any state and its log;
+- **instance maintenance** — retry a FAILED instance; delete one instance in any state and its log;
 - **maintenance** — reload discovery, sync queues, boot recovery;
 - **install** — lockfile update and package task discovery (CLI-only).
 
@@ -337,8 +358,9 @@ interface ExecutionContext<TInput> {
 
 ### Task registry and discovery
 
-Discovery scans project tasks, user tasks, and installed packages in lockfile
-order. It returns definitions and warnings; it does not write the database.
+Discovery scans the data directory's `tasks/` folder and installed packages in
+lockfile order. It returns definitions and warnings; it does not write the
+database.
 
 The registry reconciles definitions into the `tasks` table and calls
 `lifecycle.syncQueues()` to ensure one queue per task and update concurrency.
@@ -346,7 +368,9 @@ Queue retirement for removed tasks is deferred.
 
 ### Persistence
 
-The default data directory is `.task-runner/` in the project root:
+The default data directory is `<projectRoot>/.task-runner/` when a project is
+discovered (a dev checkout keeps its state and tasks local), otherwise
+`~/.config/.task-runner/`, shared by every invocation:
 
 - `taskrunner.db` — SQLite;
 - `logs/` — one JSONL file per task instance;

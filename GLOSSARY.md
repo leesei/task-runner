@@ -26,11 +26,15 @@ The single FIFO lane for a task definition. The queue id equals the task id. Sta
 
 ## Task lifecycle
 
-The rules that move task instances and their queues between states: enqueue, claim, finish, abort, drain, start, stop, and boot recovery. One module owns these transitions and their invariants; adapters do not write state.
+The rules that move task instances and their queues between states: enqueue, claim, finish, abort, retry, drain, start, stop, and boot recovery. One module owns these transitions and their invariants; adapters do not write state.
 
 ## Queue lifecycle
 
 The queue-state half of the task lifecycle: `IDLE` ⇄ `PROCESSING`, `IDLE`/`PROCESSING` → `STOPPED`, `STOPPED` → `PROCESSING` or `IDLE`, and automatic drain when the last running instance finishes.
+
+## Retry
+
+Requeueing a `FAILED` task instance as its next attempt. The same row returns to `PENDING` with `attempt + 1`, keeping its id, input, working directory, and log; the next run appends to that log. A retry is not a new instance.
 
 ## Intent operation
 

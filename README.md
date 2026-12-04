@@ -21,6 +21,7 @@ One entry point, start daamon first, then use the command the manage the queues 
 | `tq start <queue>`                    | Begin draining pending instances                                    |
 | `tq stop <queue>`                     | Finish running instances, start nothing new                         |
 | `tq abort <queue>`                    | Cancel running instances back to PENDING, leave the queue stopped   |
+| `tq retry <instance-id>`              | Requeue a FAILED instance as its next attempt (alias: `requeue`)    |
 | `tq clear [--all] <queue>`            | Delete SUCCESS instances (or all finished instances) and their logs |
 | `tq status`                           | Print queue state, concurrency, running, and pending counts         |
 | `tq logs <instance-id>`               | Print the merged stdout/stderr log                                  |
