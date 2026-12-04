@@ -2,6 +2,8 @@
 
 A task runner with a daemon, allow user to add tasks, tasks are extensible, with a web dashboard, use CLI and dashboard to manage tasks.
 
+Before configuring or extending task-runner, read [GLOSSARY.md](GLOSSARY.md) for the project vocabulary and [docs/DESIGN.md](docs/DESIGN.md) for the architecture and implementation model.
+
 ## Requirements
 
 - Bun v1.4.2+
@@ -12,7 +14,22 @@ bun install
 
 ## Usage
 
-One entry point, start daamon first, then use the command the manage the queues and daemon.
+One entry point, start the daemon first, then use the command to manage the queues and daemon.
+
+Before adding task instances, check the daemon startup log for `Data directory` and `Task folder`. The bundled task directories under `./tasks/` are samples; users are expected to implement their own tasks in a separate task folder or as task packages. The data directory may come from `TQ_DATA_DIR` or `--data-dir`; copy or symlink your task directories into the logged `Task folder` (the folder named `tasks` inside the data directory). For example:
+
+```sh
+# Copy a task directory
+cp -r tasks/my-task /path/to/data-directory/tasks/
+
+# Or symlink it
+ln -s "$PWD/tasks/my-task" /path/to/data-directory/tasks/my-task
+
+# Or symlink the whole task folder
+ln -s "$PWD/tasks" /path/to/data-directory/
+
+tq reload
+```
 
 | Command                               | Behavior                                                            |
 | ------------------------------------- | ------------------------------------------------------------------- |
