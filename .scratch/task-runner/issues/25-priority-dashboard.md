@@ -4,7 +4,7 @@
 
 **Blocked by:** 22, 24
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Instance rows display the numeric priority for PENDING, RUNNING, SUCCESS, and FAILED instances.
 - [ ] PENDING rows are sorted by priority ascending, then instance id ascending.

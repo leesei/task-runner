@@ -528,7 +528,9 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   tails live. PENDING rows are sorted by priority ascending, then instance id ascending.
   A PENDING row has a custom numeric priority editor constrained to [-100, 100]; RUNNING,
   SUCCESS, and FAILED rows show priority but do not offer edit controls. Counts and states
-  arrive over the event stream; a mid-run page load gets current state immediately.
+  arrive over the event stream; a mid-run page load gets current state immediately. Failed,
+  invalid, or out-of-range dashboard priority edits show a clear dashboard error and do not
+  locally reorder rows before server-confirmed state arrives.
 
 ### D12 — Redaction
 

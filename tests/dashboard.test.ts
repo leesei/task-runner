@@ -41,6 +41,7 @@ describe("dashboard", () => {
 
     expect(html).toContain("<th>Actions</th>");
     expect(html).toContain("<th>User id</th>");
+    expect(html).toContain("<th>Priority</th>");
     expect(html).toContain("displayUserId");
     expect(html).toContain("inst.input.id");
     expect(html).toContain("delete-btn");
@@ -50,6 +51,25 @@ describe("dashboard", () => {
     expect(html).not.toContain(
       'inst.state === "SUCCESS" || inst.state === "FAILED"',
     );
+  });
+
+  test("shows priority for all states and only edits PENDING priorities", () => {
+    const html = getDashboardHtml();
+
+    expect(html).toContain("sortInstancesForDashboard");
+    expect(html).toContain('inst.state === "PENDING"');
+    expect(html).toContain("priority-display");
+    expect(html).toContain("priority-editor");
+    expect(html).toContain("priority-input");
+    expect(html).toContain('input.min = "-100"');
+    expect(html).toContain('input.max = "100"');
+    expect(html).toContain('input.step = "1"');
+    expect(html).toContain("/api/instances/${instanceId}/priority");
+    expect(html).toContain('method: "PUT"');
+    expect(html).toContain("setText(priorityCell, inst.priority)");
+    expect(html).toContain("await selectQueue(state.selectedQueue)");
+    expect(html).toContain("setInstanceError(");
+    expect(html).toContain("clearInstanceError()");
   });
 
   test("offers a retry action for FAILED instances only", () => {
