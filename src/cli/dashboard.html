@@ -1237,7 +1237,10 @@
 
       function sortInstancesForDashboard(instances) {
         return [...instances].sort((a, b) => {
-          if (a.state === "PENDING" && b.state === "PENDING") {
+          const aPending = a.state === "PENDING";
+          const bPending = b.state === "PENDING";
+          if (aPending !== bPending) return aPending ? -1 : 1;
+          if (aPending) {
             if (a.priority !== b.priority) return a.priority - b.priority;
             return a.id - b.id;
           }
