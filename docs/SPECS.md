@@ -475,7 +475,7 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 | `POST /api/queues/:queueId?clear=success` | Delete SUCCESS instances and their logs                                          |
 | `POST /api/queues/:queueId?clear=all`     | Delete all finished instances and their logs (409 while any RUNNING)             |
 | `GET /api/tasks`                          | Registered task definitions with name, category, concurrency, and schema         |
-| `POST /api/instances`                     | Validate context against the task schema; enqueue (`{ task, input, id?, cwd? }`) |
+| `POST /api/instances`                     | Validate context against the task schema; enqueue (`{ task, input, id?, cwd?, priority? }`) |
 | `GET /api/instances/:id`                  | Instance detail                                                                  |
 | `PUT /api/instances/:id/priority`         | Set exact priority for a PENDING instance (`{ priority }`)                    |
 | `DELETE /api/instances/:id`               | Delete an instance in any state and its log                                      |
@@ -492,7 +492,8 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   returns 400 `INVALID_CWD` without creating an instance. Instance detail and queue instance
   listings include `cwd`. An optional `id` must be a non-empty string, stored as `user_id`;
   when omitted, a string `input.id` is used instead. Duplicates return 409
-  `INSTANCE_ID_CONFLICT` and invalid values return 400 `INVALID_REQUEST`.
+  `INSTANCE_ID_CONFLICT` and invalid values return 400 `INVALID_REQUEST`. Enqueue and
+  subsequent instance responses expose `priority`.
 - `DELETE /api/instances/:id` deletes an instance in any state and its log file. Deleting a
   RUNNING instance signals the daemon to abort its execution; deleting the last PENDING or
   RUNNING instance returns an empty PROCESSING queue to IDLE. Unknown ids return 404
@@ -509,6 +510,8 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   404 `INSTANCE_NOT_FOUND`; RUNNING, SUCCESS, or FAILED instances return 409
   `INVALID_TRANSITION`; malformed, missing, non-integer, or out-of-range values return 400
   `INVALID_REQUEST`. Repeating the current priority succeeds.
+- Queue instance listings filtered to PENDING are ordered by priority ascending, then
+  instance id ascending.
 - The HTTP API does not resolve `format: "path"` values. API clients send absolute paths when
   a task requires them.
 - Queue id is the task id (`namespace:id`). Unknown queue or instance ids return a

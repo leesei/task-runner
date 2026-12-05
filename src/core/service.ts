@@ -78,6 +78,7 @@ export interface EnqueueResult {
   id: number;
   /** Optional caller-supplied id, null when the caller did not provide one. */
   user_id: string | null;
+  priority: number;
   createdAt: string;
   /** Normalized context after schema defaults and CLI path resolution. */
   input: unknown;
@@ -362,9 +363,15 @@ export function createCore(config: CoreConfig): Core {
 
     listInstances(queueId, state) {
       const instances = getInstancesByQueue(db, queueId);
-      return state
+      const filtered = state
         ? instances.filter((instance) => instance.state === state)
         : instances;
+      return state === "PENDING"
+        ? filtered.sort(
+            (left, right) =>
+              left.priority - right.priority || left.id - right.id,
+          )
+        : filtered;
     },
 
     getInstance(instanceId) {
