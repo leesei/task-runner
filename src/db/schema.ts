@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS instances (
   input TEXT NOT NULL,           -- JSON input
   user_id TEXT,                  -- optional caller-supplied id; unique when set
   cwd TEXT,                      -- absolute invocation directory; NULL on legacy rows
+  priority INTEGER NOT NULL DEFAULT 10,
   state TEXT NOT NULL DEFAULT 'PENDING',  -- PENDING, RUNNING, SUCCESS, FAILED
   attempt INTEGER NOT NULL DEFAULT 1,
   exit_code INTEGER,
@@ -105,6 +106,7 @@ export interface InstanceRow {
   input: string;
   user_id: string | null;
   cwd: string | null;
+  priority: number;
   state: InstanceState;
   attempt: number;
   exit_code: number | null;

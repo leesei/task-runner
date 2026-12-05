@@ -54,6 +54,7 @@ function coreErrorResponse(err: unknown): Response {
       return jsonError(err.code, err.message, 400, err.issues ?? []);
     case "INVALID_CWD":
     case "INVALID_INSTANCE_ID":
+    case "INVALID_REQUEST":
       return jsonError(err.code, err.message, 400);
     case "INSTANCE_ID_CONFLICT":
       return jsonError(err.code, err.message, 409);
