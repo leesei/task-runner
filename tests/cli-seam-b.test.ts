@@ -547,10 +547,42 @@ describe("Seam B: CLI subprocess", () => {
     expect((stdout + stderr).toLowerCase()).toContain("validation");
   });
 
-  test("tq status prints queues info", async () => {
+  test("tq status prints queues and instance priorities", async () => {
+    writeTask(dataDir, "status-priority", {
+      "settings.json": JSON.stringify({
+        namespace: "default",
+        id: "status-priority",
+        name: "Status Priority",
+      }),
+      "index.ts": `export default async function(ctx){ ctx.done(0); }`,
+      "README.md": "# status priority",
+    });
+
+    const env = { ...process.env, TQ_DATA_DIR: dataDir };
+    const add = Bun.spawn([TQ_BIN, "add", "default:status-priority", "{}"], {
+      cwd: projectDir,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const addOut = await new Response(add.stdout).text();
+    await add.exited;
+    expect(add.exitCode).toBe(0);
+    const instanceId = addOut.match(/Enqueued instance (\d+)/)?.[1];
+    expect(instanceId).toBeTruthy();
+
+    const setPriority = Bun.spawn([TQ_BIN, "priority", instanceId!, "-9"], {
+      cwd: projectDir,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    await setPriority.exited;
+    expect(setPriority.exitCode).toBe(0);
+
     const proc = Bun.spawn([TQ_BIN, "status"], {
       cwd: projectDir,
-      env: { ...process.env, TQ_DATA_DIR: dataDir },
+      env,
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -561,6 +593,11 @@ describe("Seam B: CLI subprocess", () => {
     expect(stdout).toContain("State");
     expect(stdout).toContain("Concurrency");
     expect(stdout).toContain("default:echo");
+    expect(stdout).toContain("Id");
+    expect(stdout).toContain("Priority");
+    expect(stdout).toContain("Exit code");
+    expect(stdout).toContain("default:status-priority");
+    expect(stdout).toContain("-9");
   });
 
   test("tq add prints the normalized context after schema defaults", async () => {

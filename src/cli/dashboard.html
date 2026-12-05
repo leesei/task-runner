@@ -632,7 +632,7 @@
                   <th>User id</th>
                   <th>Priority</th>
                   <th>State</th>
-                  <th>Started</th>
+                  <th>Exit code</th>
                   <th>Duration</th>
                   <th>Enqueued</th>
                   <th>Actions</th>
@@ -1356,15 +1356,13 @@
           setText(badge, inst.state);
           const badgeClass = "badge " + inst.state.toLowerCase();
           if (badge.className !== badgeClass) badge.className = badgeClass;
-          if (inst.exit_code === null || inst.exit_code === undefined) {
-            badge.removeAttribute("title");
-          } else {
-            badge.title = `Exit code: ${inst.exit_code}`;
-          }
         }
-        setText(cells[4], formatTime(inst.started_at));
-        const fullStartTime = formatFullTime(inst.started_at);
-        if (cells[4].title !== fullStartTime) cells[4].title = fullStartTime;
+        const exitCode =
+          inst.exit_code === null || inst.exit_code === undefined
+            ? "-"
+            : String(inst.exit_code);
+        setText(cells[4], exitCode);
+        cells[4].removeAttribute("title");
         setText(cells[5], formatDuration(inst.duration_ms));
         setText(cells[6], formatTime(inst.created_at));
         const fullEnqueueTime = formatFullTime(inst.created_at);

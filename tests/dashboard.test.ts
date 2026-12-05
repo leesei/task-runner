@@ -56,6 +56,9 @@ describe("dashboard", () => {
   test("shows priority for all states and only edits PENDING priorities", () => {
     const html = getDashboardHtml();
 
+    expect(html).toContain("<th>Exit code</th>");
+    expect(html).toContain("<th>Enqueued</th>");
+    expect(html).not.toContain("<th>Started</th>");
     expect(html).toContain("sortInstancesForDashboard");
     expect(html).toContain('inst.state === "PENDING"');
     expect(html).toContain("priority-display");
@@ -67,6 +70,9 @@ describe("dashboard", () => {
     expect(html).toContain("/api/instances/${instanceId}/priority");
     expect(html).toContain('method: "PUT"');
     expect(html).toContain("setText(priorityCell, inst.priority)");
+    expect(html).toContain('inst.exit_code === null || inst.exit_code === undefined');
+    expect(html).toContain('setText(cells[4], exitCode)');
+    expect(html).toContain("setText(cells[6], formatTime(inst.created_at))");
     expect(html).toContain("await selectQueue(state.selectedQueue)");
     expect(html).toContain("setInstanceError(");
     expect(html).toContain("clearInstanceError()");
