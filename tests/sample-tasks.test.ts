@@ -146,6 +146,9 @@ describe("sample task definitions", () => {
     expect(schema.properties.output.format).toBe("path");
     expect(schema.properties.acodec.enum).toEqual(["aac", "copy"]);
     expect(schema.properties.fps.default).toBe(24);
+    expect(schema.properties.width.type).toBe("integer");
+    expect(schema.properties.width.minimum).toBe(2);
+    expect(schema.properties.width.multipleOf).toBe(2);
     expect(schema.properties.height.type).toBe("integer");
     expect(schema.properties.height.multipleOf).toBe(2);
     expect(schema.properties.overwrite.default).toBe(false);

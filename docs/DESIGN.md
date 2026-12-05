@@ -7,6 +7,8 @@ behavioural specification; `GLOSSARY.md` defines the domain terms.
 The lifecycle decision is [ADR-0001](adr/0001-task-lifecycle-ownership.md).
 The completion fence is [ADR-0002](adr/0002-completion-fence.md). Some parts
 are not implemented yet — see [Limitations](#limitations).
+The mandatory reencode probe decision is
+[ADR-0005](adr/0005-mandatory-media-probe.md).
 
 ## Context
 
@@ -36,6 +38,10 @@ flowchart LR
   Core --> Discovery[Discovery / registry]
   Runner[Runner] --> Lifecycle
   Runner --> Execution[Execution]
+  Execution --> Reencode[Reencode task]
+  Reencode --> Ffprobe[(ffprobe)]
+  Reencode --> Ffmpeg[(ffmpeg / VAAPI)]
+  Reencode --> FS[(Filesystem)]
   Discovery --> Lifecycle
   Lifecycle --> DB[(SQLite)]
   Lifecycle --> Sink[Event sink]
@@ -380,6 +386,39 @@ interface ExecutionContext<TInput> {
   a task that ignores the signal may keep running after its instance returns
   to `PENDING`. The fence discards its late state writes.
 
+### Reencode task
+
+`tasks/lib/ffmpeg.ts` exposes one deep public interface:
+
+```ts
+reencode(input: ReencodeInput, options?: EncodeOptions): Promise<number>
+```
+
+The task entrypoint delegates directly to this interface. `ReencodeInput`
+contains the source, destination, bitrate, optional target resolution, audio,
+device, and overwrite settings. `EncodeOptions` supplies the working directory,
+binary lookup path, cancellation signal, and test timing overrides.
+
+The interface validates the context, resolves relative paths, probes the first
+video stream, derives or accepts the target resolution, chooses copy or encode,
+preflights input/output/device state, executes ffmpeg, and applies atomic output
+and cancellation behavior. Callers do not call separate resolve, probe, planning,
+argument-building, or execution operations.
+
+Width-only input is invalid. A height-only request derives an even 16:9 width;
+explicit width and height are exact coded dimensions. Every probe must exist,
+return JSON, identify a first video stream, and report codec and coded
+dimensions. Probe failure is a task failure. FPS is not part of the copy
+decision: HEVC input with no target resolution or exact target dimensions is
+copied; mismatched resolution or non-HEVC input is encoded.
+
+The implementation hides ffprobe JSON parsing, width derivation, copy-v-encode
+planning, ffmpeg filter construction, subprocess cancellation, and part-file
+cleanup. Deleting this module would scatter those decisions across the task
+entrypoint and tests, so it passes the deletion test. The existing helper
+functions may remain private implementation details or stable pure helpers,
+but they are not a second caller-facing interface.
+
 ### Task registry and discovery
 
 Discovery scans the data directory's `tasks/` folder and installed packages in
@@ -453,6 +492,15 @@ operations. They parse, call, map, and format; they do not own queue rules.
 The lifecycle hands over a `Claim`; execution owns import, timeout, console
 interception, and log append.
 
+**Reencode media-tools seam.** `reencode()` owns media validation and planning.
+`ffprobe` and `ffmpeg` are external executables, while Bun process APIs and
+Node filesystem operations are the production adapters. Tests use fake binaries
+through `EncodeOptions.path` and fake ffprobe output. No general media-tools
+port is justified: the existing executable seam is exercised by real and fake
+adapters, but callers do not need to configure it. `/dev/dri/renderD128` is a
+default implementation detail, not an adapter selection at the reencode
+interface.
+
 **Control-request channel.** The runner reads `control_requests` directly via
 `db/queries`. This is the one documented exception to "core owns database
 access": the request is a durable cross-process command, not task or queue
@@ -507,6 +555,31 @@ writes the control request and waits; the runner consumes it and calls
 `lifecycle.abortQueue()`. `start` and `stop` set the queue's target state,
 `clearQueue` deletes finished rows, and `syncQueues` reconciles task
 definitions with queues.
+
+### Reencode planning
+
+```mermaid
+sequenceDiagram
+  participant Task as [Reencode task]
+  participant Probe as [ffprobe]
+  participant Plan as [Reencode plan]
+  participant Encode as [ffmpeg / VAAPI]
+  participant FS as [Filesystem]
+
+  Task->>Task: resolve paths and validate context
+  Task->>Probe: probe first video stream
+  Probe-->>Task: codec, coded width, coded height
+  Task->>Plan: derive target resolution and choose copy or encode
+  alt HEVC and no target resolution or exact target resolution
+    Plan->>FS: copy to validated part path and rename
+  else resolution mismatch or non-HEVC
+    Plan->>Encode: exact scale filter when requested
+    Encode->>FS: write part file and rename on success
+  end
+```
+
+Probe failure aborts the task; it never falls through to encode. FPS does not
+change copy-versus-encode planning, although it remains part of a real encode.
 
 ### Actor sequence
 
@@ -583,6 +656,9 @@ streaming. A guard test fails if `src/runner/**` or `src/core/**` imports
   dropped only if execution tags its ALS context with the attempt.
 - `claimQueue` is retained as a test and extension surface. If no non-test
   caller appears, it can be deleted without changing `claim()`.
+- Reencode requires `ffprobe` even though encoding can sometimes proceed
+  without media metadata. The mandatory probe and exact coded-dimension match
+  are recorded in [ADR-0005](adr/0005-mandatory-media-probe.md).
 
 ## References
 
@@ -590,6 +666,7 @@ streaming. A guard test fails if `src/runner/**` or `src/core/**` imports
 - `docs/adr/0001-task-lifecycle-ownership.md` — one owner for the lifecycle.
 - `docs/adr/0002-completion-fence.md` — why completion carries the attempt.
 - `docs/adr/0004-priority-aware-fifo.md` — why pending instances use priority-aware FIFO.
+- `docs/adr/0005-mandatory-media-probe.md` — why reencode probe failure is fatal.
 - `GLOSSARY.md` — task, task instance, queue, task lifecycle, claim, claim
-  token, event sink, event bus.
+  token, event sink, event bus, target resolution.
 - `tests/README.md` — fixtures and sample-task expectations.

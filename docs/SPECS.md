@@ -552,7 +552,7 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 
 ### D14 — Sample tasks
 
-- `ls`, `cat`, `env`, `sha256`, and `minfo` are real task definitions under the data
+- `ls`, `cat`, `env`, `sha256`, `minfo`, and `reencode` are real task definitions under the data
   directory's `tasks/` folder, each with entrypoint, README, settings, and schema, all adapting
   the existing logic to the execution context.
 - `minfo` imports shared media helpers from a package-level shared module, demonstrating
@@ -562,6 +562,26 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   schemas so the CLI resolves relative paths before validation.
 - A task that depends on an external tool (`minfo` on `mediainfo`) must fail with a clear
   message when that tool is absent.
+
+### D15 — Reencode dimensions and HEVC copy
+
+- `default:reencode` accepts optional `width` and `height` in its context. Width
+  and height are positive even integers; `width` requires `height`.
+- When only `height` is present, the target width is the nearest even width of
+  `height * 16 / 9`. When both dimensions are present, ffmpeg receives exactly
+  the requested width and height.
+- Probe the first video stream before choosing copy or encode. A missing
+  `ffprobe`, failed probe, malformed result, missing video stream, or missing
+  coded dimensions is a task failure.
+- Copy without ffmpeg only when the source is HEVC and it has no target
+  resolution or has exact coded width and height matching the target. FPS does
+  not affect this decision.
+- Resolution mismatch or a non-HEVC source is encoded through VAAPI HEVC Main.
+  Existing input, output, overwrite, device, cancellation, progress, and
+  sibling-part-file rules remain in effect.
+- The reencode implementation is one task interface; media probing and
+  copy-versus-encode planning are implementation details, not a second public
+  caller protocol.
 
 ## Testing Decisions
 

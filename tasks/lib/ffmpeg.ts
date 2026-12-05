@@ -64,12 +64,22 @@ export function findFfprobe(options?: FfmpegOptions): string | null {
  * be probed, or there is no video stream — in those cases the caller falls
  * through to normal encoding.
  */
-export async function isHevc(
+export interface MediaProbe {
+  codecName: string;
+  width: number;
+  height: number;
+}
+
+export function probeMedia(
   input: string,
   options?: FfmpegOptions,
-): Promise<boolean> {
+): MediaProbe {
   const ffprobe = findFfprobe(options);
-  if (!ffprobe) return false;
+  if (!ffprobe) {
+    throw new Error(
+      "ffprobe CLI not found; install ffprobe to use the reencode task",
+    );
+  }
 
   const proc = Bun.spawnSync({
     cmd: [
@@ -79,7 +89,7 @@ export async function isHevc(
       "-select_streams",
       "v:0",
       "-show_entries",
-      "stream=codec_name",
+      "stream=codec_name,width,height",
       "-of",
       "json",
       input,
@@ -87,19 +97,43 @@ export async function isHevc(
     stdout: "pipe",
     stderr: "pipe",
   });
-  if (proc.exitCode !== 0) return false;
-
-  try {
-    const streams = JSON.parse(proc.stdout.toString()).streams ?? [];
-    return (
-      Array.isArray(streams) &&
-      streams.some(
-        (stream: { codec_name?: string }) => stream.codec_name === "hevc",
-      )
-    );
-  } catch {
-    return false;
+  if (proc.exitCode !== 0) {
+    throw new Error("ffprobe failed to inspect the input video");
   }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(proc.stdout.toString());
+  } catch {
+    throw new Error("ffprobe returned invalid video stream metadata");
+  }
+  const streams =
+    typeof parsed === "object" && parsed !== null
+      ? (parsed as { streams?: unknown }).streams
+      : undefined;
+  if (!Array.isArray(streams) || streams.length === 0) {
+    throw new Error("ffprobe found no video stream");
+  }
+
+  const stream = streams[0] as {
+    codec_name?: unknown;
+    width?: unknown;
+    height?: unknown;
+  };
+  if (
+    typeof stream.codec_name !== "string" ||
+    !Number.isInteger(stream.width) ||
+    !Number.isInteger(stream.height) ||
+    (stream.width as number) <= 0 ||
+    (stream.height as number) <= 0
+  ) {
+    throw new Error("ffprobe returned incomplete video stream metadata");
+  }
+  return {
+    codecName: stream.codec_name,
+    width: stream.width as number,
+    height: stream.height as number,
+  };
 }
 
 export interface ReencodeInput {
@@ -107,6 +141,8 @@ export interface ReencodeInput {
   output: string;
   vbitrate: number;
   fps?: number;
+  /** Target output width in pixels; requires height. */
+  width?: number;
   /** Target output height in pixels; the width is derived assuming 16:9. */
   height?: number;
   acodec?: "aac" | "copy";
@@ -121,6 +157,8 @@ export interface ReencodeParams {
   /** Video bitrate in kbps. */
   vbitrate: number;
   fps: number;
+  /** Target output width in pixels; requires height. */
+  width?: number;
   /** Target output height in pixels; the width is derived assuming 16:9. */
   height?: number;
   acodec: "aac" | "copy";
@@ -169,6 +207,18 @@ export function resolveReencodeParams(
     }
   }
 
+  if (input.width !== undefined) {
+    if (input.height === undefined) {
+      throw new Error("width requires height");
+    }
+    if (!Number.isInteger(input.width) || input.width <= 0) {
+      throw new Error("width must be a positive integer (pixels)");
+    }
+    if (input.width % 2 !== 0) {
+      throw new Error("width must be an even integer (pixels)");
+    }
+  }
+
   const abitrate = input.abitrate ?? 96;
   if (!Number.isInteger(abitrate) || abitrate <= 0) {
     throw new Error("abitrate must be a positive integer (kbps)");
@@ -179,6 +229,7 @@ export function resolveReencodeParams(
     output: resolve(cwd, input.output),
     vbitrate: input.vbitrate,
     fps,
+    width: input.width,
     height: input.height,
     acodec,
     abitrate,
@@ -210,7 +261,11 @@ export function buildFfmpegArgs(
     // Compute the width explicitly instead of using scale's `-2` shorthand:
     // `-2` fails on inputs whose streams change resolution and aspect ratio mid-file.
     // `setsar` ensures the aspect ratio follows the input instead of source to prevent distortion.
-    filters.push(`scale=${widthForHeight(params.height)}:${params.height}`);
+    const width =
+      params.width === undefined
+        ? widthForHeight(params.height)
+        : params.width;
+    filters.push(`scale=${width}:${params.height}`);
     filters.push(`setsar=1`);
     filters.push(
       "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
@@ -480,14 +535,21 @@ export async function encode(
     throw new FfmpegUnavailableError();
   }
 
-  // The input is already HEVC: there is nothing to transcode. Copy it to the
-  // output and return success without invoking the encoder. A requested
-  // resize still needs an encode, so the copy shortcut does not apply then.
-  if (params.height === undefined && (await isHevc(params.input, options))) {
+  const partPath = prepareReencode(params);
+  const probe = probeMedia(params.input, options);
+  const targetWidth =
+    params.height === undefined
+      ? undefined
+      : params.width ?? widthForHeight(params.height);
+  const targetHeight = params.height;
+  const resolutionMatches =
+    targetWidth === undefined ||
+    (probe.width === targetWidth && probe.height === targetHeight);
+
+  if (probe.codecName === "hevc" && resolutionMatches) {
     return copyToOutput(params);
   }
 
-  const partPath = prepareReencode(params);
   const args = buildFfmpegArgs(params, partPath);
 
   // A stale part file from a crash must not block the new attempt.

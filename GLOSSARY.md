@@ -61,3 +61,7 @@ The injected interface the lifecycle uses to publish queue and instance state ch
 ## Event bus
 
 The daemon-owned implementation behind an event sink that fans events out to subscribers such as the HTTP SSE adapter.
+
+## Target resolution
+
+The exact coded output dimensions requested for a media task. A height-only request derives a 16:9 width; explicit width and height identify exact dimensions. A width without a height is invalid.

@@ -24,6 +24,12 @@
       "default": 24,
       "description": "Output frame rate"
     },
+    "width": {
+      "type": "integer",
+      "minimum": 2,
+      "multipleOf": 2,
+      "description": "Target output width in pixels; requires height"
+    },
     "height": {
       "type": "integer",
       "minimum": 2,
@@ -53,5 +59,8 @@
       "description": "Replace an existing output file"
     }
   },
-  "required": ["input", "output", "vbitrate"]
+  "required": ["input", "output", "vbitrate"],
+  "dependencies": {
+    "width": ["height"]
+  }
 }

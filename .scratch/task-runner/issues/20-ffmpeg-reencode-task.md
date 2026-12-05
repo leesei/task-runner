@@ -45,6 +45,8 @@ stderr stream, and a compact progress line every 10 seconds.
 18. As a task author, I want the ffmpeg helpers in `tasks/lib/ffmpeg.ts`, so that other ffmpeg tasks can reuse them.
 19. As a maintainer, I want the task to use `Bun.spawn`, so that the runner's `AbortSignal` kills the child and no new dependency is needed.
 20. As a maintainer, I want fake-binary tests, so that success, failure, overwrite, and abort paths run in CI without VAAPI hardware.
+21. As a CLI user, I want optional width and height resizing, so that I can request exact coded dimensions or derive 16:9 width from height.
+22. As an operator, I want ffprobe metadata required for copy planning, so that exact HEVC resolution matches copy without ffmpeg and probe failures fail clearly.
 
 ## Implementation Decisions
 
@@ -57,6 +59,8 @@ stderr stream, and a compact progress line every 10 seconds.
 - Folder `tasks/reencode/`, `namespace: "default"`, `id: "reencode"`, category `media`, concurrency `1`, timeout `1800000` (30 minutes, the repo default).
 - Required context: `input` and `output` (`format: "path"`), `vbitrate` (integer kbps).
 - Optional context with defaults: `fps` (24), `acodec` (`aac`), `abitrate` (96), `device` (`/dev/dri/renderD128`), `overwrite` (`false`).
+- Optional target resolution: `width` and `height` are positive even integers, `width` requires `height`, and height-only derives an even 16:9 width.
+- Probe first-video-stream codec and coded dimensions with `ffprobe`; probe failure is fatal. Copy only HEVC input whose resolution matches the target or whose dimensions were omitted.
 - Fixed flags: `hevc_vaapi`, `-profile:v main`, `-vf "fps=<fps>,format=nv12,hwupload"`, `-max_muxing_queue_size 1024`, `-hide_banner -nostdin -nostats -progress pipe:1 -y`.
 - `-b:a` is omitted when `acodec` is `copy`.
 - No bitrate/fps derivation from `mediainfo`: the context is the source of truth.
@@ -90,6 +94,7 @@ stderr stream, and a compact progress line every 10 seconds.
 - [x] `tests/reencode-task.test.ts` covers the arg builder, success, failure, overwrite, stale part, abort, and preflight errors
 - [x] Real-VAAPI integration test is opt-in behind `TQ_TEST_VAAPI=1` and skipped without a render device
 - [x] `tests/sample-tasks.test.ts` includes the reencode folder contract and schema assertions
+- [x] Width/height validation, exact scale filters, strict ffprobe matching, and probe-failure tests cover the reencode dimension contract
 - [x] `GLOSSARY.md` defines **Context**
 
 ## Comments

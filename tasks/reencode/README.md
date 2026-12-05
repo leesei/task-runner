@@ -23,6 +23,7 @@ ffmpeg \
 tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850
 tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850 fps:=24
 tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850 height:=720
+tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850 width:=1920 height:=816
 tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850 acodec=copy
 tq add default:reencode input=in.mp4 output=out.mp4 vbitrate:=850 overwrite:=true
 tq add default:reencode '{"input":"in.mp4","output":"out.mp4","vbitrate":850,"height":720,"acodec":"aac","abitrate":96}'
@@ -35,6 +36,10 @@ because ffmpeg's auto-width shorthand errors on mixed-resolution inputs. It
 can upscale a smaller source, so only pass it when the output should be 720p.
 Omit it to keep the source size.
 
+Pass `width:=<pixels>` together with `height:=<pixels>` to request exact
+output dimensions. Width and height must be positive even integers. Width
+without height is invalid.
+
 The output name is treated as disposable: a typical workflow encodes to a
 temporary name and renames it after inspecting the result.
 
@@ -46,6 +51,7 @@ temporary name and renames it after inspecting the result.
 | output    | string  | yes      | —                     | Destination video file; must have an extension                                                    |
 | vbitrate  | integer | yes      | —                     | Video bitrate in kbps                                                                             |
 | fps       | number  | no       | 24                    | Output frame rate                                                                                 |
+| width     | integer | no       | —                     | Target output width in pixels; requires `height`; must be even                                    |
 | height    | integer | no       | —                     | Target output height in pixels (e.g. 720 for 720p); width is computed assuming 16:9; must be even |
 | acodec    | string  | no       | `aac`                 | `aac` or `copy` (copy keeps the source audio stream)                                              |
 | abitrate  | integer | no       | 96                    | Audio bitrate in kbps; ignored when `acodec` is `copy`                                            |
@@ -57,12 +63,14 @@ for the CLI, are stored as absolute paths by `tq add`.
 
 ## Output behavior
 
-- Before encoding, the input is probed with ffprobe. If its first video stream
-  is already HEVC, the task skips encoding entirely: it copies the input to the
-  output (respecting the `overwrite` rule) and returns success. No ffmpeg
-  encode runs, so an already-HEVC source costs only a probe and a file copy.
-  This shortcut is skipped when `height` is set, because a resize still needs
-  an encode.
+- Before encoding, the input is probed with ffprobe. The probe must succeed
+  and report the first video stream's codec and coded dimensions. Probe
+  failures are task failures, not fallbacks to encoding.
+- ffprobe identifies an exact copy opportunity: if the first stream is HEVC,
+  and no dimensions are requested or the coded dimensions exactly match the
+  target, the task copies the input to the output and returns success. FPS
+  differences do not prevent copying. Mismatched dimensions or a non-HEVC
+  source are encoded.
 - ffmpeg writes to a sibling part file (`<stem>.part<ext>`), which is renamed
   to `output` only after a successful exit. A failed, aborted, or timed-out
   attempt deletes the part file, so a retry is never blocked by partial data.

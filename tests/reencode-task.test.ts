@@ -90,6 +90,14 @@ ${tail}
   const bin = join(binDir, "ffmpeg");
   writeFileSync(bin, script);
   chmodSync(bin, 0o755);
+  const ffprobe = join(binDir, "ffprobe");
+  writeFileSync(
+    ffprobe,
+    `#!/bin/sh
+printf '{"streams":[{"codec_name":"h264","width":1920,"height":1080}]}' "$1"
+`,
+  );
+  chmodSync(ffprobe, 0o755);
   return binDir;
 }
 
@@ -97,14 +105,25 @@ ${tail}
  * Write a fake `ffprobe` into `<dir>/bin` that reports the given codec name for
  * the first video stream, in ffprobe's default JSON output shape.
  */
-function makeFakeFfprobe(dir: string, codecName: string): string {
+function makeFakeFfprobe(
+  dir: string,
+  codecName: string,
+  width: number = 1920,
+  height: number = 1080,
+): string {
   const binDir = join(dir, "bin");
   mkdirSync(binDir, { recursive: true });
   const script = `#!/bin/sh
-printf '{"streams":[{"codec_name":"%s"}]}' "$1"
+printf '{"streams":[{"codec_name":"%s","width":%d,"height":%d}]}' "$1"
 `;
   const bin = join(binDir, "ffprobe");
-  writeFileSync(bin, script.replace("%s", codecName));
+  writeFileSync(
+    bin,
+    script
+      .replace("%s", codecName)
+      .replace("%d", String(width))
+      .replace("%d", String(height)),
+  );
   chmodSync(bin, 0o755);
   return binDir;
 }
@@ -180,6 +199,26 @@ describe("resolveReencodeParams", () => {
       resolveReencodeParams({ ...base, height: 720.5 }, "/work"),
     ).toThrow(/positive integer/);
   });
+
+  test("accepts even width with height and rejects width without height", () => {
+    const base = { input: "in.mp4", output: "out.mp4", vbitrate: 850 };
+
+    expect(
+      resolveReencodeParams(
+        { ...base, width: 1920, height: 816 },
+        "/work",
+      ).width,
+    ).toBe(1920);
+    expect(() =>
+      resolveReencodeParams({ ...base, width: 1920 }, "/work"),
+    ).toThrow(/height/);
+    expect(() =>
+      resolveReencodeParams(
+        { ...base, width: 1921, height: 816 },
+        "/work",
+      ),
+    ).toThrow(/even/);
+  });
 });
 
 describe("buildFfmpegArgs", () => {
@@ -234,6 +273,14 @@ describe("buildFfmpegArgs", () => {
     const args = buildFfmpegArgs(params, partPathFor(fixture.output));
 
     expect(args[args.indexOf("-vf") + 1]).toContain("scale=854:480");
+  });
+
+  test("uses explicit width and height exactly", () => {
+    const fixture = makeFixture();
+    const params = makeParams(fixture, { width: 1920, height: 816 });
+    const args = buildFfmpegArgs(params, partPathFor(fixture.output));
+
+    expect(args[args.indexOf("-vf") + 1]).toContain("scale=1920:816");
   });
 
   test("keeps the filter unchanged when no height is requested", () => {
@@ -459,6 +506,36 @@ describe("encode", () => {
     expect(args[args.indexOf("-vf") + 1]).toContain("scale=1280:720");
   });
 
+  test("copies HEVC input when explicit dimensions exactly match", async () => {
+    const fixture = makeFixture();
+    const binDir = makeFakeFfmpeg(fixture.dir, FAILURE_SCRIPT);
+    makeFakeFfprobe(fixture.dir, "hevc", 1920, 816);
+
+    const code = await encode(
+      makeParams(fixture, { width: 1920, height: 816 }),
+      { path: binDir, cwd: fixture.dir },
+    );
+
+    expect(code).toBe(0);
+    expect(readFileSync(fixture.output, "utf-8")).toBe("input");
+    expect(existsSync(join(fixture.dir, "args.txt"))).toBe(false);
+  });
+
+  test("copies HEVC input when derived height-only dimensions match", async () => {
+    const fixture = makeFixture();
+    const binDir = makeFakeFfmpeg(fixture.dir, FAILURE_SCRIPT);
+    makeFakeFfprobe(fixture.dir, "hevc", 1280, 720);
+
+    const code = await encode(makeParams(fixture, { height: 720 }), {
+      path: binDir,
+      cwd: fixture.dir,
+    });
+
+    expect(code).toBe(0);
+    expect(readFileSync(fixture.output, "utf-8")).toBe("input");
+    expect(existsSync(join(fixture.dir, "args.txt"))).toBe(false);
+  });
+
   test("skips already-HEVC input but respects overwrite rules", async () => {
     const fixture = makeFixture();
     const binDir = makeFakeFfmpeg(fixture.dir, SUCCESS_SCRIPT);
@@ -493,20 +570,37 @@ describe("encode", () => {
     expect(existsSync(join(fixture.dir, "args.txt"))).toBe(true);
   });
 
-  test("falls through to encoding when ffprobe is missing", async () => {
+  test("fails clearly when ffprobe is missing", async () => {
     const fixture = makeFixture();
-    // binDir has ffmpeg but no ffprobe, so the HEVC probe is skipped and
-    // encoding proceeds normally.
     const binDir = makeFakeFfmpeg(fixture.dir, SUCCESS_SCRIPT);
+    rmSync(join(binDir, "ffprobe"));
 
-    const code = await encode(makeParams(fixture), {
-      path: binDir,
-      cwd: fixture.dir,
-    });
+    await expect(
+      encode(makeParams(fixture), {
+        path: binDir,
+        cwd: fixture.dir,
+      }),
+    ).rejects.toThrow(/ffprobe/);
+    expect(existsSync(join(fixture.dir, "args.txt"))).toBe(false);
+  });
 
-    expect(code).toBe(0);
-    expect(readFileSync(fixture.output, "utf-8")).toBe("fake");
-    expect(existsSync(join(fixture.dir, "args.txt"))).toBe(true);
+  test("fails clearly when ffprobe returns incomplete metadata", async () => {
+    const fixture = makeFixture();
+    const binDir = makeFakeFfmpeg(fixture.dir, SUCCESS_SCRIPT);
+    writeFileSync(
+      join(binDir, "ffprobe"),
+      `#!/bin/sh
+printf '{"streams":[]}' "$1"
+`,
+    );
+    chmodSync(join(binDir, "ffprobe"), 0o755);
+
+    await expect(
+      encode(makeParams(fixture), {
+        path: binDir,
+        cwd: fixture.dir,
+      }),
+    ).rejects.toThrow(/no video stream/);
   });
 });
 
