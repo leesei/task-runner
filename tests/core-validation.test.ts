@@ -172,4 +172,44 @@ describe("Seam A: core enqueue validation", () => {
   test("unknown task still fails with TASK_NOT_FOUND", () => {
     expect(() => harness.core.enqueue("nope:nope", {})).toThrow(CoreError);
   });
+
+  test("validates enqueue priority in core and creates no invalid instance", () => {
+    const valid = harness.core.enqueue(
+      "default:noschema",
+      {},
+      { priority: -100 },
+    );
+    expect(getInstance(db, valid.id)!.priority).toBe(-100);
+
+    for (const priority of ["10", 1.5, -101, 101, NaN]) {
+      const before = getInstancesByQueue(db, "default:noschema").length;
+      let caught: unknown;
+      try {
+        harness.core.enqueue("default:noschema", {}, {
+          priority,
+        } as any);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(CoreError);
+      expect((caught as CoreError).code).toBe("INVALID_REQUEST");
+      expect(getInstancesByQueue(db, "default:noschema").length).toBe(before);
+    }
+
+    expect(harness.core.setPriority(valid.id, 100)).toEqual({
+      instanceId: valid.id,
+      priority: 100,
+      state: "PENDING",
+    });
+    for (const priority of ["10", 1.5, -101, 101, null, undefined]) {
+      let caught: unknown;
+      try {
+        harness.core.setPriority(valid.id, priority as number);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(CoreError);
+      expect((caught as CoreError).code).toBe("INVALID_REQUEST");
+    }
+  });
 });
