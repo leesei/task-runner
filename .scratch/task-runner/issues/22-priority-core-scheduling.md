@@ -4,7 +4,7 @@
 
 **Blocked by:** 18
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] New databases and existing databases store a non-nullable instance priority defaulting to 10.
 - [ ] Legacy PENDING, RUNNING, SUCCESS, and FAILED instances migrate to priority 10.
