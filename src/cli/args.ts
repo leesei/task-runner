@@ -2,7 +2,7 @@
  * CLI argument parsing for `tq`.
  *
  * Supports:
- * - Subcommands: daemon, add, start, stop, abort, clear, status, config, logs, install, reload
+ * - Subcommands: daemon, add, start, stop, abort, retry, priority, clear, status, config, logs, install, reload
  * - Global flags: --data-dir, --port, --help
  * - Per-command flags (daemon: --data-dir, --port)
  *
@@ -141,6 +141,7 @@ Usage:
   tq stop <queue>            Stop a queue
   tq abort <queue>           Abort running instances
   tq retry <instance-id>     Requeue a FAILED instance (alias: requeue)
+  tq priority <instance-id> <priority>  Set a PENDING instance's priority (-100 to 100)
   tq clear [--all] <queue>   Clear finished instances
   tq status                  Show queue status
   tq config [--tasks]        Show current config (--tasks: full task config)
