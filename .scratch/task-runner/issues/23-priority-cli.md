@@ -4,7 +4,7 @@
 
 **Blocked by:** 22
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `tq priority <instance-id> <priority>` delegates the update to shared core behavior.
 - [ ] The command works while the daemon is stopped because reprioritization updates persisted instance state locally.
