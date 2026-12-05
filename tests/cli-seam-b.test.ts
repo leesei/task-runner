@@ -9,6 +9,7 @@ import {
 } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { openCliCore } from "../src/cli/core.ts";
 
 const TQ_BIN = join(process.cwd(), "bin", "tq");
 
@@ -183,6 +184,171 @@ describe("Seam B: CLI subprocess", () => {
     expect(stdout).toContain("Task: default:echo");
     expect(stdout).toContain("Context:");
     expect(stdout).toContain(`Working directory: ${projectDir}`);
+  });
+
+  test("tq priority updates a PENDING instance offline", async () => {
+    writeTask(dataDir, "priority", {
+      "settings.json": JSON.stringify({
+        namespace: "default",
+        id: "priority",
+        name: "Priority",
+      }),
+      "index.ts": `export default async function(ctx){ ctx.done(0); }`,
+      "README.md": "# priority",
+    });
+
+    const env = { ...process.env, TQ_DATA_DIR: dataDir };
+    const added = Bun.spawn(
+      [TQ_BIN, "add", "default:priority", '{"value":1}'],
+      {
+        cwd: projectDir,
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const addOut = await new Response(added.stdout).text();
+    await added.exited;
+    expect(added.exitCode).toBe(0);
+    const instanceId = addOut.match(/Enqueued instance (\d+)/)?.[1];
+    expect(instanceId).toBeTruthy();
+
+    const priority = Bun.spawn([TQ_BIN, "priority", instanceId!, "-7"], {
+      cwd: projectDir,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const stdout = await new Response(priority.stdout).text();
+    const stderr = priority.stderr
+      ? await new Response(priority.stderr).text()
+      : "";
+    await priority.exited;
+
+    expect(priority.exitCode).toBe(0);
+    expect(stdout).toContain(`Instance ${instanceId} priority set to -7`);
+    expect(stderr).toBe("");
+
+    const cli = openCliCore(dataDir, { projectRoot: projectDir });
+    try {
+      expect(cli.core.getInstance(Number(instanceId))?.priority).toBe(-7);
+    } finally {
+      cli.close();
+    }
+
+    const repeat = Bun.spawn([TQ_BIN, "priority", instanceId!, "-7"], {
+      cwd: projectDir,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const repeatOut = await new Response(repeat.stdout).text();
+    await repeat.exited;
+    expect(repeat.exitCode).toBe(0);
+    expect(repeatOut).toContain(`Instance ${instanceId} priority set to -7`);
+
+    const upperBound = Bun.spawn([TQ_BIN, "priority", instanceId!, "+100"], {
+      cwd: projectDir,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const upperOut = await new Response(upperBound.stdout).text();
+    await upperBound.exited;
+    expect(upperBound.exitCode).toBe(0);
+    expect(upperOut).toContain(`Instance ${instanceId} priority set to 100`);
+  });
+
+  test("tq priority validates its arguments and reports unknown instances", async () => {
+    const env = { ...process.env, TQ_DATA_DIR: dataDir };
+    const run = (args: string[]) =>
+      Bun.spawn([TQ_BIN, "priority", ...args], {
+        cwd: projectDir,
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+
+    for (const args of [
+      [],
+      ["1"],
+      ["1", "1.5"],
+      ["1", "one"],
+      ["1", "101"],
+      ["1", "-101"],
+      ["1", "0", "extra"],
+    ]) {
+      const proc = run(args);
+      const stderr = proc.stderr ? await new Response(proc.stderr).text() : "";
+      await proc.exited;
+      expect(proc.exitCode).toBe(2);
+      expect(stderr.toLowerCase()).toMatch(/usage|priority/);
+    }
+
+    const invalidId = run(["0", "10"]);
+    const invalidIdError = invalidId.stderr
+      ? await new Response(invalidId.stderr).text()
+      : "";
+    await invalidId.exited;
+    expect(invalidId.exitCode).toBe(2);
+    expect(invalidIdError).toContain("invalid instance id");
+
+    const unknown = run(["999999", "10"]);
+    const unknownError = unknown.stderr
+      ? await new Response(unknown.stderr).text()
+      : "";
+    await unknown.exited;
+    expect(unknown.exitCode).toBe(2);
+    expect(unknownError).toContain("Instance not found: 999999");
+  });
+
+  test("tq priority rejects non-PENDING transitions through core", async () => {
+    const env = { ...process.env, TQ_DATA_DIR: dataDir };
+    const ids: Record<string, number> = {};
+
+    for (const state of ["RUNNING", "SUCCESS", "FAILED"]) {
+      const add = Bun.spawn(
+        [TQ_BIN, "add", "default:priority", JSON.stringify({ state })],
+        {
+          cwd: projectDir,
+          env,
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      const output = await new Response(add.stdout).text();
+      await add.exited;
+      expect(add.exitCode).toBe(0);
+      ids[state] = Number(output.match(/Enqueued instance (\d+)/)?.[1]);
+      expect(ids[state]).toBeGreaterThan(0);
+    }
+
+    const cli = openCliCore(dataDir, { projectRoot: projectDir });
+    try {
+      for (const state of ["RUNNING", "SUCCESS", "FAILED"]) {
+        cli.db.run("UPDATE instances SET state = ? WHERE id = ?", [
+          state,
+          ids[state]!,
+        ]);
+      }
+    } finally {
+      cli.close();
+    }
+
+    for (const state of ["RUNNING", "SUCCESS", "FAILED"]) {
+      const proc = Bun.spawn([TQ_BIN, "priority", String(ids[state]), "25"], {
+        cwd: projectDir,
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const stderr = proc.stderr ? await new Response(proc.stderr).text() : "";
+      await proc.exited;
+      expect(proc.exitCode).toBe(2);
+      expect(stderr).toContain(
+        `Only PENDING instances can be reprioritized: ${ids[state]} is ${state}`,
+      );
+    }
   });
 
   test("tq add --id enqueues a caller-supplied id and rejects duplicates", async () => {
@@ -381,10 +547,42 @@ describe("Seam B: CLI subprocess", () => {
     expect((stdout + stderr).toLowerCase()).toContain("validation");
   });
 
-  test("tq status prints queues info", async () => {
+  test("tq status prints queues and instance priorities", async () => {
+    writeTask(dataDir, "status-priority", {
+      "settings.json": JSON.stringify({
+        namespace: "default",
+        id: "status-priority",
+        name: "Status Priority",
+      }),
+      "index.ts": `export default async function(ctx){ ctx.done(0); }`,
+      "README.md": "# status priority",
+    });
+
+    const env = { ...process.env, TQ_DATA_DIR: dataDir };
+    const add = Bun.spawn([TQ_BIN, "add", "default:status-priority", "{}"], {
+      cwd: projectDir,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const addOut = await new Response(add.stdout).text();
+    await add.exited;
+    expect(add.exitCode).toBe(0);
+    const instanceId = addOut.match(/Enqueued instance (\d+)/)?.[1];
+    expect(instanceId).toBeTruthy();
+
+    const setPriority = Bun.spawn([TQ_BIN, "priority", instanceId!, "-9"], {
+      cwd: projectDir,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    await setPriority.exited;
+    expect(setPriority.exitCode).toBe(0);
+
     const proc = Bun.spawn([TQ_BIN, "status"], {
       cwd: projectDir,
-      env: { ...process.env, TQ_DATA_DIR: dataDir },
+      env,
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -395,6 +593,11 @@ describe("Seam B: CLI subprocess", () => {
     expect(stdout).toContain("State");
     expect(stdout).toContain("Concurrency");
     expect(stdout).toContain("default:echo");
+    expect(stdout).toContain("Id");
+    expect(stdout).toContain("Priority");
+    expect(stdout).toContain("Exit code");
+    expect(stdout).toContain("default:status-priority");
+    expect(stdout).toContain("-9");
   });
 
   test("tq add prints the normalized context after schema defaults", async () => {

@@ -68,12 +68,24 @@ export interface RetryInstanceResult {
   queueState: QueueState;
 }
 
+export interface SetPriorityResult {
+  instanceId: number;
+  priority: number;
+  state: "PENDING";
+}
+
 export interface Lifecycle {
   enqueue(
     taskId: string,
     input: unknown,
-    options?: { cwd?: string; userId?: string },
-  ): { id: number; createdAt: string; user_id: string | null };
+    options?: { cwd?: string; userId?: string; priority?: number },
+  ): {
+    id: number;
+    createdAt: string;
+    user_id: string | null;
+    priority: number;
+  };
+  setPriority(instanceId: number, priority: number): SetPriorityResult;
   claim(): Claim[];
   claimQueue(queueId: string): Claim[];
   finishRun(token: ClaimToken, outcome: RunOutcome): FinishResult;
@@ -251,7 +263,7 @@ export function createLifecycle(config: LifecycleConfig): Lifecycle {
         `SELECT id, task_id, input, cwd, attempt
          FROM instances
          WHERE task_id = ? AND state = 'PENDING'
-         ORDER BY id ASC
+         ORDER BY priority ASC, id ASC
          LIMIT ?`,
       )
       .all(queueId, free);
@@ -335,13 +347,14 @@ export function createLifecycle(config: LifecycleConfig): Lifecycle {
 
         const createdAt = now().toISOString();
         const inserted = db.run(
-          `INSERT INTO instances (task_id, input, cwd, user_id, state, attempt, created_at)
-           VALUES (?, ?, ?, ?, 'PENDING', 1, ?)`,
+          `INSERT INTO instances (task_id, input, cwd, user_id, priority, state, attempt, created_at)
+           VALUES (?, ?, ?, ?, ?, 'PENDING', 1, ?)`,
           [
             taskId,
             JSON.stringify(input),
             options.cwd ?? defaultCwd,
             options.userId ?? null,
+            options.priority ?? 10,
             createdAt,
           ],
         );
@@ -361,7 +374,61 @@ export function createLifecycle(config: LifecycleConfig): Lifecycle {
           setQueueState(queue, "PROCESSING", collected);
         }
 
-        return { id, createdAt, user_id: options.userId ?? null };
+        return {
+          id,
+          createdAt,
+          user_id: options.userId ?? null,
+          priority: options.priority ?? 10,
+        };
+      });
+
+      publish(collected);
+      return result;
+    },
+
+    setPriority(instanceId, priority) {
+      const collected: LifecycleEvent[] = [];
+      const result = immediate(db, (): SetPriorityResult => {
+        const instance = db
+          .query<
+            { id: number; state: InstanceState; priority: number },
+            [number]
+          >("SELECT id, state, priority FROM instances WHERE id = ?")
+          .get(instanceId);
+
+        if (!instance) {
+          throw new CoreError(
+            "INSTANCE_NOT_FOUND",
+            `Instance not found: ${instanceId}`,
+          );
+        }
+        if (instance.state !== "PENDING") {
+          throw new CoreError(
+            "INVALID_TRANSITION",
+            `Only PENDING instances can be reprioritized: ${instanceId} is ${instance.state}`,
+          );
+        }
+        if (instance.priority === priority) {
+          return { instanceId, priority, state: "PENDING" };
+        }
+
+        const updated = db.run(
+          "UPDATE instances SET priority = ? WHERE id = ? AND state = 'PENDING'",
+          [priority, instanceId],
+        );
+        if (updated.changes === 0) {
+          throw new CoreError(
+            "INVALID_TRANSITION",
+            `Instance is no longer PENDING: ${instanceId}`,
+          );
+        }
+
+        collected.push({
+          type: "instanceStateChanged",
+          instanceId,
+          state: "PENDING",
+        });
+        return { instanceId, priority, state: "PENDING" };
       });
 
       publish(collected);

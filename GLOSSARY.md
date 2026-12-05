@@ -8,7 +8,7 @@ A self-describing definition discovered from a search path: a folder with an ent
 
 ## Task instance
 
-One enqueued execution of a task. Carries normalized input, an optional caller-supplied `user_id`, attempt number, state (`PENDING`, `RUNNING`, `SUCCESS`, `FAILED`), timings, exit code, failure reason, and log path. Referred to by its numeric id, which is database-assigned, or by a unique `user_id` when one was supplied at enqueue, either explicitly or as a string `input.id` in the context. The attempt number is also the completion fence: a finish applies only to the running attempt it was claimed from.
+One enqueued execution of a task. Carries normalized input, an optional caller-supplied `user_id`, numeric priority, attempt number, state (`PENDING`, `RUNNING`, `SUCCESS`, `FAILED`), timings, exit code, failure reason, and log path. Referred to by its numeric id, which is database-assigned, or by a unique `user_id` when one was supplied at enqueue, either explicitly or as a string `input.id` in the context. The attempt number is also the completion fence: a finish applies only to the running attempt it was claimed from.
 
 ## Context
 
@@ -22,7 +22,13 @@ The absolute directory a task instance was enqueued from, stored on the instance
 
 ## Queue
 
-The single FIFO lane for a task definition. The queue id equals the task id. State is `IDLE`, `PROCESSING`, or `STOPPED`; concurrency caps how many instances may be `RUNNING`.
+The single lane for a task definition. The queue id equals the task id. State is `IDLE`, `PROCESSING`, or `STOPPED`; concurrency caps how many instances may be `RUNNING`. PENDING instances are claimed in priority-aware FIFO order: lower priority values first, then instance id.
+
+## Priority
+
+A signed integer attached to a task instance that controls when PENDING work is claimed. Lower values run first; equal values retain FIFO tie-breaking by instance id. Normal/default priority is 10, and the public range is -100 through 100.
+
+_Avoid_: rank, position, sort index
 
 ## Task lifecycle
 

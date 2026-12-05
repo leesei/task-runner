@@ -54,6 +54,7 @@ function coreErrorResponse(err: unknown): Response {
       return jsonError(err.code, err.message, 400, err.issues ?? []);
     case "INVALID_CWD":
     case "INVALID_INSTANCE_ID":
+    case "INVALID_REQUEST":
       return jsonError(err.code, err.message, 400);
     case "INSTANCE_ID_CONFLICT":
       return jsonError(err.code, err.message, 409);
@@ -155,6 +156,7 @@ export function createApi(h: ApiHandlers) {
         exit_code: instance.exit_code,
         failure_reason: instance.failure_reason,
         attempt: instance.attempt,
+        priority: instance.priority,
         user_id: instance.user_id,
         duration_ms: instance.duration_ms,
         created_at: instance.created_at,
@@ -225,15 +227,18 @@ export function createApi(h: ApiHandlers) {
     input: unknown;
     cwd?: string;
     id?: string;
+    priority?: number;
   }): Response {
     try {
       const result = core.enqueue(body.task, body.input, {
         cwd: body.cwd,
         userId: body.id,
+        priority: body.priority,
       });
       return json({
         id: result.id,
         user_id: result.user_id,
+        priority: result.priority,
         task: body.task,
         input: result.input,
         cwd: result.cwd,
@@ -260,6 +265,7 @@ export function createApi(h: ApiHandlers) {
       exit_code: instance.exit_code,
       failure_reason: instance.failure_reason,
       attempt: instance.attempt,
+      priority: instance.priority,
       user_id: instance.user_id,
       duration_ms: instance.duration_ms,
       created_at: instance.created_at,
@@ -290,6 +296,17 @@ export function createApi(h: ApiHandlers) {
         state: "PENDING",
         queueState: result.queueState,
       });
+    } catch (err) {
+      return coreErrorResponse(err);
+    }
+  }
+
+  function handleSetInstancePriority(
+    instanceId: number,
+    priority: number,
+  ): Response {
+    try {
+      return json(core.setPriority(instanceId, priority));
     } catch (err) {
       return coreErrorResponse(err);
     }
@@ -447,6 +464,12 @@ export function createApi(h: ApiHandlers) {
             : jsonError("METHOD_NOT_ALLOWED", "Only POST allowed", 405);
         }
 
+        if (subPath === "/priority") {
+          if (req.method !== "PUT")
+            return jsonError("METHOD_NOT_ALLOWED", "Only PUT allowed", 405);
+          return await handlePriorityRequest(req, instanceId);
+        }
+
         if (subPath === "/log") {
           if (req.method !== "GET")
             return jsonError("METHOD_NOT_ALLOWED", "Only GET allowed", 405);
@@ -480,7 +503,13 @@ export function createApi(h: ApiHandlers) {
   }
 
   async function handleEnqueue(req: Request): Promise<Response> {
-    let body: { task: string; input: unknown; cwd?: string; id?: string };
+    let body: {
+      task: string;
+      input: unknown;
+      cwd?: string;
+      id?: string;
+      priority?: number;
+    };
     try {
       const parsed = await req.json();
       if (!parsed || typeof (parsed as { task?: unknown }).task !== "string") {
@@ -514,11 +543,34 @@ export function createApi(h: ApiHandlers) {
         input: unknown;
         cwd?: string;
         id?: string;
+        priority?: number;
       };
     } catch {
       return jsonError("INVALID_JSON", "Request body must be valid JSON", 400);
     }
     return handleEnqueueInstance(body);
+  }
+
+  async function handlePriorityRequest(
+    req: Request,
+    instanceId: number,
+  ): Promise<Response> {
+    let parsed: unknown;
+    try {
+      parsed = await req.json();
+    } catch {
+      return jsonError(
+        "INVALID_REQUEST",
+        "Request body must be valid JSON with an integer priority",
+        400,
+      );
+    }
+
+    const priority =
+      typeof parsed === "object" && parsed !== null
+        ? (parsed as { priority?: unknown }).priority
+        : undefined;
+    return handleSetInstancePriority(instanceId, priority as number);
   }
 
   function handleEventsSSE(req: Request): Response {

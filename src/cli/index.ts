@@ -19,6 +19,7 @@ import { commandConfig } from "./commands/config.ts";
 import { commandDaemon } from "./commands/daemon.ts";
 import { commandInstall } from "./commands/install.ts";
 import { commandLogs } from "./commands/logs.ts";
+import { commandPriority } from "./commands/priority.ts";
 import { commandReload } from "./commands/reload.ts";
 import { commandRetry } from "./commands/retry.ts";
 import { commandStart } from "./commands/start.ts";
@@ -131,6 +132,12 @@ export async function main(args: string[]): Promise<number> {
     case "retry":
     case "requeue":
       return await commandRetry(
+        dataDir,
+        parsed.positional.slice(1),
+        parsed.flags,
+      );
+    case "priority":
+      return await commandPriority(
         dataDir,
         parsed.positional.slice(1),
         parsed.flags,

@@ -34,7 +34,7 @@ import type {
   TaskRow,
 } from "../db/schema.ts";
 import { readLogFile, type LogRecord } from "../db/logs.ts";
-import type { Lifecycle } from "./lifecycle.ts";
+import type { Lifecycle, SetPriorityResult } from "./lifecycle.ts";
 import { CoreError } from "./errors.ts";
 import { getPackageLocations } from "../tasks/lockfile.ts";
 import { discoverAllTasks, loadAllTasks } from "../tasks/discovery.ts";
@@ -78,6 +78,7 @@ export interface EnqueueResult {
   id: number;
   /** Optional caller-supplied id, null when the caller did not provide one. */
   user_id: string | null;
+  priority: number;
   createdAt: string;
   /** Normalized context after schema defaults and CLI path resolution. */
   input: unknown;
@@ -96,6 +97,8 @@ export interface EnqueueOptions {
    * string and unique among existing instances.
    */
   userId?: string;
+  /** Scheduling priority in [-100, 100]. Defaults to 10. */
+  priority?: number;
 }
 
 export interface AbortOutcome {
@@ -132,6 +135,7 @@ export interface Core {
     input: unknown,
     options?: EnqueueOptions,
   ): EnqueueResult;
+  setPriority(instanceId: number, priority: number): SetPriorityResult;
   getTaskInputSchema(taskId: string): object | null;
 
   listQueues(): QueueSummary[];
@@ -255,6 +259,21 @@ function resolveUserId(userId: string | undefined): string | undefined {
   return userId;
 }
 
+function resolvePriority(priority: unknown): number {
+  if (
+    typeof priority !== "number" ||
+    !Number.isInteger(priority) ||
+    priority < -100 ||
+    priority > 100
+  ) {
+    throw new CoreError(
+      "INVALID_REQUEST",
+      "Priority must be an integer between -100 and 100",
+    );
+  }
+  return priority;
+}
+
 /**
  * Tasks often carry their own identifier in the context (`input.id`). Use it
  * as the instance's user-facing id when the caller did not pass one
@@ -280,6 +299,8 @@ export function createCore(config: CoreConfig): Core {
         throw new CoreError("TASK_NOT_FOUND", `Task not found: ${taskId}`);
       }
 
+      const priority =
+        options.priority === undefined ? 10 : resolvePriority(options.priority);
       const cwd = resolveWorkingDirectory(options.cwd, projectRoot);
 
       // Validate before touching queue or instance state: a violation creates
@@ -295,8 +316,16 @@ export function createCore(config: CoreConfig): Core {
 
       const userId = resolveUserId(options.userId ?? contextUserId(value));
 
-      const result = lifecycle.enqueue(taskId, value, { cwd, userId });
+      const result = lifecycle.enqueue(taskId, value, {
+        cwd,
+        userId,
+        priority,
+      });
       return { ...result, input: value, cwd };
+    },
+
+    setPriority(instanceId, priority) {
+      return lifecycle.setPriority(instanceId, resolvePriority(priority));
     },
 
     getTaskInputSchema(taskId) {
@@ -334,9 +363,15 @@ export function createCore(config: CoreConfig): Core {
 
     listInstances(queueId, state) {
       const instances = getInstancesByQueue(db, queueId);
-      return state
+      const filtered = state
         ? instances.filter((instance) => instance.state === state)
         : instances;
+      return state === "PENDING"
+        ? filtered.sort(
+            (left, right) =>
+              left.priority - right.priority || left.id - right.id,
+          )
+        : filtered;
     },
 
     getInstance(instanceId) {

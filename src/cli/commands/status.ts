@@ -80,6 +80,29 @@ export async function commandStatus(
     console.log(
       `\nTotal: ${totals.total} instances (${totals.running} running, ${totals.pending} pending, ${totals.succeeded} succeeded, ${totals.failed} failed)`,
     );
+
+    const instances = queues.flatMap((queue) =>
+      cli.core.listInstances(queue.id).map((instance) => ({
+        queueId: queue.id,
+        instance,
+      })),
+    );
+
+    if (instances.length > 0) {
+      console.log(
+        "\n" +
+          formatTable([
+            ["Id", "Queue", "Priority", "State", "Exit code"],
+            ...instances.map(({ queueId, instance }) => [
+              String(instance.id),
+              queueId,
+              String(instance.priority),
+              instance.state,
+              instance.exit_code === null ? "-" : String(instance.exit_code),
+            ]),
+          ]),
+      );
+    }
   } finally {
     cli.close();
   }

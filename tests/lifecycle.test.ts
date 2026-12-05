@@ -166,6 +166,188 @@ describe("lifecycle: enqueue, claim, finish", () => {
     expect(next.map((claim) => claim.instanceId)).toEqual([third.id]);
   });
 
+  test("claim orders PENDING instances by priority then instance id", () => {
+    const normal = lifecycle.enqueue("default:echo", { seq: 1 });
+    const urgent = lifecycle.enqueue(
+      "default:echo",
+      { seq: 2 },
+      { priority: -5 },
+    );
+    const urgentSecond = lifecycle.enqueue(
+      "default:echo",
+      { seq: 3 },
+      { priority: -5 },
+    );
+    const low = lifecycle.enqueue(
+      "default:echo",
+      { seq: 4 },
+      { priority: 50 },
+    );
+
+    expect(getInstance(db, normal.id)!.priority).toBe(10);
+    expect(lifecycle.claim().map((claim) => claim.instanceId)).toEqual([
+      urgent.id,
+      urgentSecond.id,
+    ]);
+    lifecycle.finishRun(
+      { instanceId: urgent.id, attempt: 1 },
+      { kind: "success" },
+    );
+    expect(lifecycle.claim().map((claim) => claim.instanceId)).toEqual([
+      normal.id,
+    ]);
+    lifecycle.finishRun(
+      { instanceId: urgentSecond.id, attempt: 1 },
+      { kind: "success" },
+    );
+    lifecycle.finishRun(
+      { instanceId: normal.id, attempt: 1 },
+      { kind: "success" },
+    );
+    expect(lifecycle.claim().map((claim) => claim.instanceId)).toEqual([low.id]);
+  });
+
+  test("setPriority updates only PENDING instances and publishes after commit", () => {
+    const pending = lifecycle.enqueue(
+      "default:echo",
+      { seq: 1 },
+      { priority: 25 },
+    );
+    const before = getInstance(db, pending.id)!;
+    const observed: Array<{ priority: number; state: string }> = [];
+    const eventLifecycle = createLifecycle({
+      db,
+      logDir: resolveDataDir(dataDir).logDir,
+      events: {
+        publish(event) {
+          if (
+            event.type === "instanceStateChanged" &&
+            event.instanceId === pending.id
+          ) {
+            const row = getInstance(db, pending.id)!;
+            observed.push({ priority: row.priority, state: row.state });
+          }
+        },
+      },
+    });
+
+    expect(eventLifecycle.setPriority(pending.id, -20)).toEqual({
+      instanceId: pending.id,
+      priority: -20,
+      state: "PENDING",
+    });
+    const after = getInstance(db, pending.id)!;
+    expect(observed).toEqual([{ priority: -20, state: "PENDING" }]);
+    expect(after.priority).toBe(-20);
+    expect(after.state).toBe(before.state);
+    expect(after.attempt).toBe(before.attempt);
+    expect(after.created_at).toBe(before.created_at);
+    expect(after.started_at).toBe(before.started_at);
+    expect(after.ended_at).toBe(before.ended_at);
+    expect(after.log_path).toBe(before.log_path);
+
+    observed.length = 0;
+    eventLifecycle.setPriority(pending.id, -20);
+    expect(observed).toEqual([]);
+
+    const [claim] = eventLifecycle.claim();
+    expect(() => eventLifecycle.setPriority(claim!.instanceId, 0)).toThrow(
+      CoreError,
+    );
+    try {
+      eventLifecycle.setPriority(claim!.instanceId, 0);
+    } catch (error) {
+      expect((error as CoreError).code).toBe("INVALID_TRANSITION");
+    }
+    expect(() => eventLifecycle.setPriority(999_999, 0)).toThrow(CoreError);
+    try {
+      eventLifecycle.setPriority(999_999, 0);
+    } catch (error) {
+      expect((error as CoreError).code).toBe("INSTANCE_NOT_FOUND");
+    }
+  });
+
+  test("priority survives abort, recovery, and retry", () => {
+    const queued = lifecycle.enqueue(
+      "default:echo",
+      { seq: 1 },
+      { priority: -7 },
+    );
+
+    lifecycle.claim();
+    lifecycle.abortQueue("default:echo");
+    expect(getInstance(db, queued.id)!.priority).toBe(-7);
+
+    lifecycle.start("default:echo");
+    lifecycle.claim();
+    lifecycle.recoverOnBoot();
+    expect(getInstance(db, queued.id)!.priority).toBe(-7);
+
+    lifecycle.claim();
+    lifecycle.finishRun(
+      { instanceId: queued.id, attempt: 3 },
+      { kind: "failure", exitCode: 1 },
+    );
+    expect(getInstance(db, queued.id)!.priority).toBe(-7);
+    expect(() => lifecycle.setPriority(queued.id, 0)).toThrow(CoreError);
+    lifecycle.retryInstance(queued.id);
+    expect(getInstance(db, queued.id)!.priority).toBe(-7);
+
+    lifecycle.claim();
+    lifecycle.finishRun(
+      { instanceId: queued.id, attempt: 4 },
+      { kind: "success" },
+    );
+    expect(() => lifecycle.setPriority(queued.id, 0)).toThrow(CoreError);
+    try {
+      lifecycle.setPriority(queued.id, 0);
+    } catch (error) {
+      expect((error as CoreError).code).toBe("INVALID_TRANSITION");
+    }
+  });
+
+  test("reprioritizing a PENDING instance affects only the next claim", () => {
+    const running = lifecycle.enqueue(
+      "default:echo",
+      { seq: 1 },
+      { priority: 90 },
+    );
+    db.run("UPDATE queues SET concurrency = 1 WHERE id = 'default:echo'");
+    expect(lifecycle.claim().map((claim) => claim.instanceId)).toEqual([
+      running.id,
+    ]);
+
+    const firstPending = lifecycle.enqueue(
+      "default:echo",
+      { seq: 2 },
+      { priority: 10 },
+    );
+    const secondPending = lifecycle.enqueue(
+      "default:echo",
+      { seq: 3 },
+      { priority: 20 },
+    );
+
+    lifecycle.setPriority(secondPending.id, -50);
+    expect(getInstance(db, running.id)!.state).toBe("RUNNING");
+    expect(lifecycle.claim()).toEqual([]);
+
+    lifecycle.finishRun(
+      { instanceId: running.id, attempt: 1 },
+      { kind: "success" },
+    );
+    expect(lifecycle.claim().map((claim) => claim.instanceId)).toEqual([
+      secondPending.id,
+    ]);
+    lifecycle.finishRun(
+      { instanceId: secondPending.id, attempt: 1 },
+      { kind: "success" },
+    );
+    expect(lifecycle.claim().map((claim) => claim.instanceId)).toEqual([
+      firstPending.id,
+    ]);
+  });
+
   test("finish applies only to the claimed attempt and drains the queue", () => {
     const { id } = lifecycle.enqueue("default:echo", {});
     const [claim] = lifecycle.claim();
@@ -600,6 +782,51 @@ describe("lifecycle: enqueue, claim, finish", () => {
 });
 
 describe("schema migration", () => {
+  test("an older instances table gains priority 10 for every legacy state", () => {
+    const dataDir = makeTempDir("tq-migration-");
+    const dbPath = resolveDataDir(dataDir).dbPath;
+    const legacy = new Database(dbPath);
+    legacy.exec(`
+      CREATE TABLE instances (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id TEXT NOT NULL,
+        input TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'PENDING',
+        attempt INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO instances (task_id, input, state) VALUES
+        ('default:echo', '{}', 'PENDING'),
+        ('default:echo', '{}', 'RUNNING'),
+        ('default:echo', '{}', 'SUCCESS'),
+        ('default:echo', '{}', 'FAILED');
+    `);
+    legacy.close();
+
+    const db = openDatabase(dbPath);
+    const rows = db
+      .query<{ state: string; priority: number }, []>(
+        "SELECT state, priority FROM instances ORDER BY id",
+      )
+      .all();
+    expect(rows).toEqual([
+      { state: "PENDING", priority: 10 },
+      { state: "RUNNING", priority: 10 },
+      { state: "SUCCESS", priority: 10 },
+      { state: "FAILED", priority: 10 },
+    ]);
+    expect(
+      (
+        db.query("PRAGMA table_info(instances)").all() as Array<{
+          name: string;
+          notnull: number;
+          dflt_value: string | null;
+        }>
+      ).find((column) => column.name === "priority"),
+    ).toMatchObject({ notnull: 1, dflt_value: "10" });
+    closeDatabase(db);
+  });
+
   test("an older control_requests table gains claim_tokens on open", () => {
     const dataDir = makeTempDir("tq-migration-");
     const dbPath = resolveDataDir(dataDir).dbPath;

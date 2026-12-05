@@ -41,6 +41,7 @@ describe("dashboard", () => {
 
     expect(html).toContain("<th>Actions</th>");
     expect(html).toContain("<th>User id</th>");
+    expect(html).toContain("<th>Priority</th>");
     expect(html).toContain("displayUserId");
     expect(html).toContain("inst.input.id");
     expect(html).toContain("delete-btn");
@@ -50,6 +51,62 @@ describe("dashboard", () => {
     expect(html).not.toContain(
       'inst.state === "SUCCESS" || inst.state === "FAILED"',
     );
+  });
+
+  test("shows priority for all states and only edits PENDING priorities", () => {
+    const html = getDashboardHtml();
+
+    expect(html).toContain("<th>Exit code</th>");
+    expect(html).toContain("<th>Enqueued</th>");
+    expect(html).not.toContain("<th>Started</th>");
+    expect(html).toContain("sortInstancesForDashboard");
+    expect(html).toContain('inst.state === "PENDING"');
+    expect(html).toContain("priority-display");
+    expect(html).toContain("priority-editor");
+    expect(html).toContain("priority-input");
+    expect(html).toContain('input.min = "-100"');
+    expect(html).toContain('input.max = "100"');
+    expect(html).toContain('input.step = "1"');
+    expect(html).toContain("/api/instances/${instanceId}/priority");
+    expect(html).toContain('method: "PUT"');
+    expect(html).toContain("setText(priorityCell, inst.priority)");
+    expect(html).toContain('inst.exit_code === null || inst.exit_code === undefined');
+    expect(html).toContain('setText(cells[4], exitCode)');
+    expect(html).toContain("setText(cells[6], formatTime(inst.created_at))");
+    expect(html).toContain("await selectQueue(state.selectedQueue)");
+    expect(html).toContain("setInstanceError(");
+    expect(html).toContain("clearInstanceError()");
+  });
+
+  test("sorts mixed PENDING and terminal rows deterministically", () => {
+    const html = getDashboardHtml();
+    const start = html.indexOf("function sortInstancesForDashboard(instances) {");
+    const end = html.indexOf("function setInstanceError(", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const functionSource = html.slice(start, end).trim();
+    const sortInstancesForDashboard = new Function(
+      `${functionSource}; return sortInstancesForDashboard;`,
+    )() as (instances: Array<{ id: number; state: string; priority: number }>) => Array<{
+      id: number;
+      state: string;
+      priority: number;
+    }>;
+    const instances = [
+      { id: 12, state: "SUCCESS", priority: 10 },
+      { id: 40, state: "PENDING", priority: 5 },
+      { id: 15, state: "PENDING", priority: 5 },
+      { id: 11, state: "FAILED", priority: 10 },
+      { id: 10, state: "PENDING", priority: -1 },
+      { id: 13, state: "RUNNING", priority: 10 },
+    ];
+
+    expect(sortInstancesForDashboard(instances).map((inst) => inst.id)).toEqual([
+      10, 15, 40, 11, 12, 13,
+    ]);
+    expect(sortInstancesForDashboard([...instances].reverse()).map((inst) => inst.id)).toEqual([
+      10, 15, 40, 11, 12, 13,
+    ]);
   });
 
   test("offers a retry action for FAILED instances only", () => {

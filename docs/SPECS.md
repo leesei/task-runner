@@ -33,7 +33,7 @@ observable task:
 
 - A long-lived **daemon** discovers task definitions from a search path (project, user, and
   installed packages), gives each task definition its own **queue**, and runs **task
-  instances** in enqueue order with a per-queue concurrency limit.
+  instances** in priority-aware FIFO order with a per-queue concurrency limit.
 - A **CLI** enqueues work and controls queues: add, start, stop, abort, clear, status, logs,
   install, reload. It calls the core service directly and never uses the daemon's HTTP API, so
   it works whether or not the daemon is running.
@@ -60,7 +60,17 @@ observable task:
 4. As a developer, I want each enqueued item to become a task instance with a stable id, so that I can refer to it later.
 5. As a developer, I want to see the input an instance was enqueued with, so that I can tell two similar runs apart.
 6. As a developer, I want the daemon to start processing registered queues automatically, so that I don't have to start each one by hand.
-7. As a developer, I want work within a queue processed in enqueue order, so that results appear predictably.
+7. As a developer, I want work within a queue processed in priority-aware FIFO order, so that urgent work runs first and equal-priority work remains predictable.
+70. As an operator, I want to assign a priority at enqueue, so that urgent work is submitted in the right order.
+71. As an operator, I want PENDING instances to use priority 10 by default, so that existing enqueue behavior remains FIFO.
+72. As an operator, I want priorities from -100 through 100, with lower values running first, so that urgency is explicit and bounded.
+73. As an operator, I want equal-priority instances to run in instance-id order, so that ties remain deterministic FIFO.
+74. As an operator, I want to change the priority of a PENDING instance, so that I can reprioritize work before it starts.
+75. As an operator, I want RUNNING, SUCCESS, and FAILED instances to reject priority changes, so that I cannot alter work that has already left PENDING.
+76. As an operator, I want priority changes to apply on the next runner poll, so that they affect future claims without preempting running work.
+77. As an operator, I want reprioritization while a queue is stopped, so that I can prepare a batch before starting it.
+78. As an operator, I want abort and boot recovery to preserve an instance's priority, so that interruption does not demote urgent work.
+79. As an operator, I want retry/requeue to preserve an instance's priority, so that the next attempt keeps the original scheduling intent.
 8. As a developer, I want to configure how many instances of a task may run at once, so that expensive tasks don't overload my machine.
 9. As a developer, I want concurrency configured per task, so that a fast listing task can run many at once while media analysis runs one at a time.
 10. As a developer, I want an instance that exits zero to become SUCCESS and one that exits non-zero or throws to become FAILED, so that I can trust the dashboard without reading every log.
@@ -182,6 +192,8 @@ observable task:
   `inputSchema` (optional file name), `category` (optional), `timeoutMs` (optional),
   `agents` (optional presentation descriptors), and `env` (reserved; ignored in v1).
 - `concurrency` is the maximum number of RUNNING instances for that queue; it defaults to 1.
+- Every task instance has a numeric `priority`; it defaults to 10 and is valid only in the
+  inclusive range -100 through 100. Lower values claim before higher values.
 - `timeoutMs` defaults to 30 minutes. A timed-out instance ends FAILED with reason `timeout`
   and does not return to PENDING.
 - The entrypoint's default export is the only required execution contract. The existing
@@ -297,13 +309,14 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 
 - `stop`: stop launching new instances; let RUNNING instances finish; queue ends STOPPED.
 - `start`: if there is pending or running work, the queue enters PROCESSING and drains PENDING
-  instances in enqueue order; if there is nothing to do, it is IDLE.
+  instances in priority-aware FIFO order; if there is nothing to do, it is IDLE.
 - `abort`: signal the current RUNNING instance(s), return them to PENDING with their partial
   logs and attempt incremented, and leave the queue STOPPED. Abort does not start any pending
   work.
 - `start`, `stop`, and `abort` are idempotent intent operations. Repeating a command in its
   target state is a no-op, not an error.
-- Drain order is FIFO by instance id within a queue.
+- Drain order is priority ascending, then instance id ascending, within a queue. Instance id
+  is the deterministic FIFO tie-breaker. RUNNING instances are not reprioritized.
 - A task definition always has exactly one queue, and the queue id equals the task id.
 
 ### D8 — Persistence and recovery
@@ -315,8 +328,10 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   same resolver (D9), so they always open the same database.
 - SQLite is used for structured state only: task definitions, queues, instances, and pending
   control requests. Instances store the task id, normalized input, state, attempt number, exit
-  code, failure reason, timestamps, and log location. Instance ids are monotonically increasing
-  integers per project database and are the handle used by the CLI, the API, and the dashboard.
+  code, failure reason, timestamps, log location, and priority. Priority is a non-nullable
+  signed integer in [-100, 100], defaults to 10, and migrates existing rows to 10. Instance
+  ids are monotonically increasing integers per project database and are the handle used by
+  the CLI, the API, and the dashboard.
 - Control requests are durable rows with a kind (`abort` or `reload`), the targeted queue and
   claim tokens (instance id and attempt), a creation time, and a consumed time. They are the
   only cross-process command channel; the daemon consumes them on its runner poll tick (D10).
@@ -407,6 +422,9 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   command output does not change.
 - `status` prints one line per queue with state, concurrency, running count, and pending count.
   `logs <instance-id>` prints the merged log.
+- `priority <instance-id> <priority>` sets the exact priority of a PENDING instance. The
+  priority must be an integer in [-100, 100]; negative values are legal. It is an offline
+  operation and does not require a running daemon.
 - `clear <queue>` deletes SUCCESS instances and their logs. `clear --all <queue>` deletes all
   finished instances and logs; it refuses and lists the running ids if any instance is
   RUNNING.
@@ -423,6 +441,7 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 | `tq stop <queue>`                     | Finish running instances, start nothing new                         |
 | `tq abort <queue>`                    | Cancel running instances back to PENDING, leave the queue stopped   |
 | `tq retry <instance-id>`              | Requeue a FAILED instance as its next attempt (alias: `requeue`)    |
+| `tq priority <instance-id> <priority>` | Set a PENDING instance's priority (-100 through 100)               |
 | `tq clear [--all] <queue>`            | Delete SUCCESS instances (or all finished instances) and their logs |
 | `tq status`                           | Print queue state, concurrency, running, and pending counts         |
 | `tq logs <instance-id>`               | Print the merged stdout/stderr log                                  |
@@ -456,8 +475,9 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
 | `POST /api/queues/:queueId?clear=success` | Delete SUCCESS instances and their logs                                          |
 | `POST /api/queues/:queueId?clear=all`     | Delete all finished instances and their logs (409 while any RUNNING)             |
 | `GET /api/tasks`                          | Registered task definitions with name, category, concurrency, and schema         |
-| `POST /api/instances`                     | Validate context against the task schema; enqueue (`{ task, input, id?, cwd? }`) |
+| `POST /api/instances`                     | Validate context against the task schema; enqueue (`{ task, input, id?, cwd?, priority? }`) |
 | `GET /api/instances/:id`                  | Instance detail                                                                  |
+| `PUT /api/instances/:id/priority`         | Set exact priority for a PENDING instance (`{ priority }`)                    |
 | `DELETE /api/instances/:id`               | Delete an instance in any state and its log                                      |
 | `POST /api/instances/:id/retry`           | Requeue a FAILED instance as its next attempt                                    |
 | `GET /api/instances/:id/log`              | Merged log content (JSONL parsed into ordered records)                           |
@@ -472,7 +492,8 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   returns 400 `INVALID_CWD` without creating an instance. Instance detail and queue instance
   listings include `cwd`. An optional `id` must be a non-empty string, stored as `user_id`;
   when omitted, a string `input.id` is used instead. Duplicates return 409
-  `INSTANCE_ID_CONFLICT` and invalid values return 400 `INVALID_REQUEST`.
+  `INSTANCE_ID_CONFLICT` and invalid values return 400 `INVALID_REQUEST`. Enqueue and
+  subsequent instance responses expose `priority`.
 - `DELETE /api/instances/:id` deletes an instance in any state and its log file. Deleting a
   RUNNING instance signals the daemon to abort its execution; deleting the last PENDING or
   RUNNING instance returns an empty PROCESSING queue to IDLE. Unknown ids return 404
@@ -482,6 +503,15 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   return 409 `INVALID_TRANSITION`; unknown ids return 404 `INSTANCE_NOT_FOUND`. The retried
   instance keeps its id, input, working directory, and log file, and its next run appends to
   that log.
+- `POST /api/instances` accepts optional `priority`; omitted priority is 10. The value must
+  be an integer in [-100, 100], otherwise the request returns 400 `INVALID_REQUEST`.
+- `PUT /api/instances/:id/priority` accepts `{ "priority": integer }` and updates only a
+  PENDING instance. It returns the instance id, state, and priority. Unknown ids return
+  404 `INSTANCE_NOT_FOUND`; RUNNING, SUCCESS, or FAILED instances return 409
+  `INVALID_TRANSITION`; malformed, missing, non-integer, or out-of-range values return 400
+  `INVALID_REQUEST`. Repeating the current priority succeeds.
+- Queue instance listings filtered to PENDING are ordered by priority ascending, then
+  instance id ascending.
 - The HTTP API does not resolve `format: "path"` values. API clients send absolute paths when
   a task requires them.
 - Queue id is the task id (`namespace:id`). Unknown queue or instance ids return a
@@ -493,10 +523,14 @@ PROCESSING → IDLE                   (drained: nothing running, nothing pending
   is refused with 409 while any instance is RUNNING. It has no abort button; abort stays on the
   CLI and API.
 - Dashboard content: queue table (id, name, category, state, concurrency, running, pending,
-  succeeded, failed, actions), an instance table per queue (id, user id, state, exit code,
-  duration, enqueue time, actions), and an instance view with merged stdout/stderr that tails
-  live. Counts and states arrive over the event stream; a mid-run page load gets current state
-  immediately.
+  succeeded, failed, actions), an instance table per queue (id, user id, priority, state, exit
+  code, duration, enqueue time, actions), and an instance view with merged stdout/stderr that
+  tails live. PENDING rows are sorted by priority ascending, then instance id ascending.
+  A PENDING row has a custom numeric priority editor constrained to [-100, 100]; RUNNING,
+  SUCCESS, and FAILED rows show priority but do not offer edit controls. Counts and states
+  arrive over the event stream; a mid-run page load gets current state immediately. Failed,
+  invalid, or out-of-range dashboard priority edits show a clear dashboard error and do not
+  locally reorder rows before server-confirmed state arrives.
 
 ### D12 — Redaction
 
@@ -557,7 +591,10 @@ conflicting. The slow task is what makes concurrency and stop/abort deterministi
 Representative tests:
 
 - enqueue before runner start, then start the runner, and observe autostart drain;
-- FIFO order within a queue;
+- priority-aware FIFO within a queue: priority ascending, then instance id ascending;
+- priority defaults to 10 for enqueue and legacy database rows;
+- reprioritizing one PENDING instance changes the next claim but does not preempt RUNNING work;
+- priority updates for RUNNING/SUCCESS/FAILED instances are rejected;
 - concurrency limit never exceeded and full utilization reached;
 - stop lets RUNNING finish, leaves PENDING untouched, and reports STOPPED;
 - start resumes and drains the remaining PENDING instances;
@@ -629,7 +666,7 @@ rules of its own.
 
 ## Further Notes
 
-- **Settled here from previously open issues:** explicit schemas with a schema-less fallback,
+- **Settled here from previously open issues:** priority-aware FIFO, explicit schemas with a schema-less fallback,
   console interception via `AsyncLocalStorage`, trusted in-process tasks with a timeout as the
   safety net, a transport-independent core shared by the CLI and HTTP API, no HTTP calls from
   the CLI, durable control requests consumed by the runner poll loop for daemon-directed abort
