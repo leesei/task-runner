@@ -72,6 +72,37 @@ describe("dashboard", () => {
     expect(html).toContain("clearInstanceError()");
   });
 
+  test("sorts mixed PENDING and terminal rows deterministically", () => {
+    const html = getDashboardHtml();
+    const start = html.indexOf("function sortInstancesForDashboard(instances) {");
+    const end = html.indexOf("function setInstanceError(", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const functionSource = html.slice(start, end).trim();
+    const sortInstancesForDashboard = new Function(
+      `${functionSource}; return sortInstancesForDashboard;`,
+    )() as (instances: Array<{ id: number; state: string; priority: number }>) => Array<{
+      id: number;
+      state: string;
+      priority: number;
+    }>;
+    const instances = [
+      { id: 12, state: "SUCCESS", priority: 10 },
+      { id: 40, state: "PENDING", priority: 5 },
+      { id: 15, state: "PENDING", priority: 5 },
+      { id: 11, state: "FAILED", priority: 10 },
+      { id: 10, state: "PENDING", priority: -1 },
+      { id: 13, state: "RUNNING", priority: 10 },
+    ];
+
+    expect(sortInstancesForDashboard(instances).map((inst) => inst.id)).toEqual([
+      10, 15, 40, 11, 12, 13,
+    ]);
+    expect(sortInstancesForDashboard([...instances].reverse()).map((inst) => inst.id)).toEqual([
+      10, 15, 40, 11, 12, 13,
+    ]);
+  });
+
   test("offers a retry action for FAILED instances only", () => {
     const html = getDashboardHtml();
 
