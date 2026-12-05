@@ -102,12 +102,19 @@ interface RetryInstanceResult {
   queueState: QueueState;
 }
 
+interface SetPriorityResult {
+  instanceId: number;
+  priority: number;
+  state: "PENDING";
+}
+
 interface Lifecycle {
   enqueue(
     taskId: string,
     input: unknown,
-    options?: { cwd?: string; userId?: string },
+    options?: { cwd?: string; userId?: string; priority?: number },
   ): { id: number; createdAt: string; user_id: string | null };
+  setPriority(instanceId: number, priority: number): SetPriorityResult;
   claim(): Claim[];
   claimQueue(queueId: string): Claim[];
   finishRun(token: ClaimToken, outcome: RunOutcome): FinishResult;
@@ -129,7 +136,7 @@ function createLifecycle(config: {
 ```
 
 `claim()` is the runner's normal call: it visits every `PROCESSING` queue in
-queue-id order and claims FIFO within each queue. `claimQueue(queueId)` is
+queue-id order and claims priority-aware FIFO within each queue. `claimQueue(queueId)` is
 the per-queue primitive for tests and future queue-specific scheduling. Both
 share one internal `claimFromQueue` helper and the same guarded SQL; neither is
 a separate scheduling policy. `claim()` must not call the public
@@ -143,9 +150,9 @@ empty result is normal, not an error. `claimQueue(queueId)` returns `[]` when
 that queue is not `PROCESSING`, has no pending work, or is at capacity.
 
 `claim()` and `claimQueue()` open an immediate write transaction, compute
-the free slots from the running count, select `PENDING` rows in id order, and
-mark them `RUNNING` with `started_at` and `log_path`. The caller never reads
-state to decide what may run.
+the free slots from the running count, select `PENDING` rows by priority
+ascending and instance id ascending, and mark them `RUNNING` with `started_at`
+and `log_path`. The caller never reads state to decide what may run.
 
 `finishRun` takes the token observed at claim. It applies only when the row is
 `RUNNING` and its attempt matches the token; otherwise it returns
@@ -166,11 +173,20 @@ control-request path; it never calls `abortQueue` itself.
 from any state. `start` targets `PROCESSING` when there is pending or running
 work, and `IDLE` when there is nothing to do. Same-state calls are no-ops.
 
-`enqueue` trusts its input. Input validation stays in core, before the
-lifecycle call. `enqueue` ensures the queue exists, inserts the instance with
-its working directory, and moves an `IDLE` queue to `PROCESSING` in the same
-transaction. A missing working directory on a legacy row is resolved to the
-lifecycle's `defaultCwd` when the instance is claimed.
+`enqueue` trusts its input and priority. Input and priority validation stay in
+core, before the lifecycle call. `enqueue` ensures the queue exists, inserts
+the instance with its working directory and a priority of 10 by default, and
+moves an `IDLE` queue to `PROCESSING` in the same transaction. A missing
+working directory on a legacy row is resolved to the lifecycle's `defaultCwd`
+when the instance is claimed.
+
+`setPriority` is the exact reprioritization operation. It is atomic and
+PENDING-only: unknown ids return `INSTANCE_NOT_FOUND`, non-PENDING instances
+return `INVALID_TRANSITION`, and out-of-range or non-integer values are rejected
+by core with `INVALID_REQUEST`. A current-value update is a successful no-op.
+The lifecycle publishes the existing instance-state event after commit; it does
+not change queue state, attempt, timestamps, logs, or concurrency. Aborts,
+boot recovery, and retries update attempt/state while preserving priority.
 
 `syncQueues` ensures one queue per task and updates concurrency for existing
 queues. It never deletes. Queue retirement is deferred until the historical
@@ -263,6 +279,7 @@ Domain errors are `CoreError` from `src/core/errors.ts` with a stable code:
 | `CLEAR_REFUSED_RUNNING` | `clearQueue({ all: true })` finds a `RUNNING` instance                                                  |
 | `INVALID_TRANSITION`    | `retryInstance` names an instance that is not `FAILED`                                                  |
 | `INVALID_CONCURRENCY`   | `syncQueues` reads a non-positive concurrency                                                           |
+| `INVALID_REQUEST`       | Core receives a priority that is not an integer or is outside [-100, 100]                                |
 
 A stale or non-running finish is not an error. It returns
 `{ applied: false, ignored: "stale-attempt" | "not-running" }`. The runner's
@@ -270,7 +287,7 @@ completion path stays total.
 
 #### What sits behind the seam
 
-The schema and SQL; transaction boundaries and locks; FIFO selection and
+The schema and SQL; transaction boundaries and locks; priority-aware FIFO selection and
 concurrency arithmetic; the attempt fence; state legality and idempotence;
 timestamp and duration policy; log-path allocation; enqueue/autostart,
 abort/stop, finish/drain coupling; boot recovery; and event ordering.
@@ -293,6 +310,7 @@ Core operations:
 
 - **enqueue and reads** — enqueue, list queues, queue detail, list instances,
   instance detail, read log, list task definitions;
+- **priority** — set the exact priority of one PENDING instance;
 - **queue control** — start, stop, abort, clear;
 - **instance maintenance** — retry a FAILED instance; delete one instance in any state and its log;
 - **maintenance** — reload discovery, sync queues, boot recovery;
@@ -308,8 +326,10 @@ perform the abort transition itself, so nothing changes when no daemon can
 consume the request.
 
 `clear` calls `lifecycle.clearQueue`, then unlinks the returned log paths
-best-effort. Reads stay in core over `db/queries`; they are projections, not
-state transitions.
+best-effort. `setPriority` validates the range [-100, 100] and integer shape,
+then delegates PENDING eligibility and atomic persistence to `lifecycle`. It
+publishes no HTTP/CLI-specific behavior; both adapters call this operation.
+Reads stay in core over `db/queries`; they are projections, not state transitions.
 
 ### Runner
 
@@ -467,6 +487,8 @@ flowchart TD
   end
 
   subgraph Control [Control and recovery]
+    V["[CLI or API] reprioritize"] -->|"[Core] setPriority()"| W["[Lifecycle] setPriority()<br/>PENDING only"]
+    W --> D
     J["[CLI or API] start / stop"] -->|"[Core] start() / stop()"| K["[Lifecycle] start() / stop()<br/>[Queue] PROCESSING/IDLE or STOPPED"]
     L["[CLI or API] abort"] -->|"[Core] abort()"| M["[SQLite] control_requests row<br/>[Queue] + claim tokens"]
     M -->|"[Runner] consumes"| N["[Lifecycle] abortQueue(queue, tokens)"]
@@ -503,6 +525,10 @@ sequenceDiagram
   K->>L: enqueue
   L->>D: insert [Instance]; [Queue] IDLE -> PROCESSING
   L-->>S: [Instance] PENDING, [Queue] PROCESSING (after commit)
+  C->>K: setPriority(instanceId, priority)
+  K->>L: setPriority(instanceId, priority)
+  L->>D: PENDING instance priority update
+  L-->>S: [Instance] PENDING (after commit)
   R->>L: claim()
   L->>L: claimFromQueue(queueId)
   L->>D: [Instance] PENDING -> RUNNING; persist log_path
@@ -523,10 +549,11 @@ is discarded without changing state.
 
 The lifecycle interface is the primary test surface. Tests open a temporary
 SQLite database with the production schema, inject a recording `EventSink` and
-a fixed clock, and call lifecycle operations directly. They cover FIFO,
-concurrency, enqueue autostart, stop/start, abort, drain, recovery, clear, and
-the completion fence: finish with an old token after a re-claim and assert
-`applied: false`.
+a fixed clock, and call lifecycle operations directly. They cover priority-aware
+FIFO, equal-priority instance-id tie-breaking, PENDING-only reprioritization,
+priority migration defaults, concurrency, enqueue autostart, stop/start, abort,
+retry, recovery, clear, and the completion fence: finish with an old token
+after a re-claim and assert `applied: false`.
 
 Core tests cover validation, reads, control-request handoff, and error codes.
 CLI tests run the binary against an isolated data directory and assert output
@@ -562,6 +589,7 @@ streaming. A guard test fails if `src/runner/**` or `src/core/**` imports
 - `docs/SPECS.md` — behavioural specification and implementation decisions.
 - `docs/adr/0001-task-lifecycle-ownership.md` — one owner for the lifecycle.
 - `docs/adr/0002-completion-fence.md` — why completion carries the attempt.
+- `docs/adr/0004-priority-aware-fifo.md` — why pending instances use priority-aware FIFO.
 - `GLOSSARY.md` — task, task instance, queue, task lifecycle, claim, claim
   token, event sink, event bus.
 - `tests/README.md` — fixtures and sample-task expectations.

@@ -87,6 +87,10 @@
         z-index: 1;
         background: var(--panel);
       }
+      #instances-table th:nth-child(4),
+      #instances-table td:nth-child(4) {
+        white-space: nowrap;
+      }
       #instances-table th:nth-child(6),
       #instances-table td:nth-child(6) {
         white-space: nowrap;
@@ -340,6 +344,11 @@
       }
       .log-line .ts {
         color: var(--muted);
+        white-space: nowrap;
+        flex: 0 0 auto;
+      }
+      .log-line .text {
+        min-width: 0;
       }
       .log-line.stderr .text {
         color: var(--failed);
@@ -578,9 +587,9 @@
                   <th>Id</th>
                   <th>User id</th>
                   <th>State</th>
-                  <th>Exit code</th>
+                  <th>Started</th>
                   <th>Duration</th>
-                  <th>Enqueue time</th>
+                  <th>Enqueued</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -1232,17 +1241,20 @@
           setText(badge, inst.state);
           const badgeClass = "badge " + inst.state.toLowerCase();
           if (badge.className !== badgeClass) badge.className = badgeClass;
+          if (inst.exit_code === null || inst.exit_code === undefined) {
+            badge.removeAttribute("title");
+          } else {
+            badge.title = `Exit code: ${inst.exit_code}`;
+          }
         }
-        setText(
-          cells[3],
-          inst.exit_code === null || inst.exit_code === undefined
-            ? "-"
-            : inst.exit_code,
-        );
+        setText(cells[3], formatTime(inst.started_at));
+        const fullStartTime = formatFullTime(inst.started_at);
+        if (cells[3].title !== fullStartTime) cells[3].title = fullStartTime;
         setText(cells[4], formatDuration(inst.duration_ms));
         setText(cells[5], formatTime(inst.created_at));
-        const fullTime = formatFullTime(inst.created_at);
-        if (cells[5].title !== fullTime) cells[5].title = fullTime;
+        const fullEnqueueTime = formatFullTime(inst.created_at);
+        if (cells[5].title !== fullEnqueueTime)
+          cells[5].title = fullEnqueueTime;
         const retry = tr.querySelector(".retry-btn");
         if (retry) retry.hidden = inst.state !== "FAILED";
         tr.classList.toggle("selected", inst.id === state.selectedInstance);
