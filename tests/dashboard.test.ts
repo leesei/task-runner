@@ -78,7 +78,7 @@ describe("dashboard", () => {
     expect(html).toContain("clearInstanceError()");
   });
 
-  test("sorts mixed PENDING and terminal rows deterministically", () => {
+  test("sorts mixed RUNNING, PENDING, and terminal rows deterministically", () => {
     const html = getDashboardHtml();
     const start = html.indexOf("function sortInstancesForDashboard(instances) {");
     const end = html.indexOf("function setInstanceError(", start);
@@ -102,11 +102,11 @@ describe("dashboard", () => {
     ];
 
     expect(sortInstancesForDashboard(instances).map((inst) => inst.id)).toEqual([
-      10, 15, 40, 11, 12, 13,
+      13, 10, 15, 40, 11, 12,
     ]);
-    expect(sortInstancesForDashboard([...instances].reverse()).map((inst) => inst.id)).toEqual([
-      10, 15, 40, 11, 12, 13,
-    ]);
+    expect(
+      sortInstancesForDashboard([...instances].reverse()).map((inst) => inst.id),
+    ).toEqual([13, 10, 15, 40, 11, 12]);
   });
 
   test("offers a retry action for FAILED instances only", () => {
