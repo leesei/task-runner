@@ -4,7 +4,7 @@
 
 **Blocked by:** 22
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /api/instances` accepts an optional integer `priority` in -100 through 100.
 - [ ] HTTP enqueue with omitted priority creates an instance at priority 10.
